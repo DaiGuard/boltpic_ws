@@ -34,7 +34,7 @@
       <cast_shadows>true</cast_shadows>
       <pose>0 0 5 0 0 0</pose>
       <diffuse>0.9 0.9 0.9 1</diffuse>
-      <specular>0.3 0.3 0.3 1</specular>
+      <specular>0.8 0.8 0.8 1</specular>
       <attenuation>
         <range>100</range>
         <constant>0.9</constant>
@@ -42,6 +42,21 @@
         <quadratic>0.001</quadratic>
       </attenuation>
       <direction>-0.3 0.2 -0.9</direction>
+    </light>
+
+    <!-- 金属ハイライト・陰影確認用の補助指向性照明（影なし） -->
+    <light type="directional" name="fill_light">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 4 0 0 0</pose>
+      <diffuse>0.30 0.31 0.33 1</diffuse>
+      <specular>0.55 0.55 0.58 1</specular>
+      <attenuation>
+        <range>100</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>0.4 -0.3 -0.8</direction>
     </light>
 
     <!-- ロボット底面およびボルト配置面となる作業平面 (z = 0) -->

@@ -220,6 +220,7 @@
     <xacro:box_inertial mass_kg="0.02" x_m="0.01" y_m="0.01" z_m="0.01"/>
   </link>
 
+  <!-- Gazebo DART 物理エンジンは mimic 制約未対応のため、JointPositionController で直接同期制御する -->
   <joint name="${prefix}_joint_mimic_1" type="revolute">
     <parent link="${prefix}_link_3"/>
     <child link="${prefix}_link_virtual"/>
@@ -227,7 +228,6 @@
     <axis xyz="0 1 0"/>
     <limit effort="200.0" velocity="2.0" lower="${-J_PI}" upper="${J_PI}"/>
     <dynamics damping="0.2" friction="0.05"/>
-    <mimic joint="${prefix}_joint_2" multiplier="-1.0" offset="0.0"/>
   </joint>
 
   <!-- Link 4（常に水平を保つエンドエフェクタ・カメラ取付部） -->
@@ -254,7 +254,6 @@
     <axis xyz="0 1 0"/>
     <limit effort="200.0" velocity="2.0" lower="${-J_PI}" upper="${J_PI}"/>
     <dynamics damping="0.2" friction="0.05"/>
-    <mimic joint="${prefix}_joint_3" multiplier="-1.0" offset="0.0"/>
   </joint>
 
   <!-- 2指グリッパ本体 -->
@@ -333,7 +332,6 @@
     <axis xyz="0 1 0"/>
     <limit effort="20.0" velocity="0.2" lower="-0.0135" upper="0.0"/>
     <dynamics damping="0.2" friction="0.05"/>
-    <mimic joint="${prefix}_joint_prismatic_l" multiplier="-1.0" offset="0.0"/>
   </joint>
 
   <!-- RealSense 固定用カメラブラケット（magician_link_4 座標系基準、STL は mm 単位） -->

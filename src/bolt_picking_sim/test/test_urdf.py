@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 XACRO_PATH = PACKAGE_ROOT / 'urdf' / 'dobot_magician_camera.urdf.xacro'
 WORLD_PATH = PACKAGE_ROOT / 'worlds' / 'bolt_picking.sdf'
+GUI_CONFIG_PATH = PACKAGE_ROOT / 'config' / 'gz_sim_gui.config'
 
 
 def _expand_xacro() -> ET.Element:
@@ -145,3 +146,44 @@ def test_world_sdf_is_well_formed() -> None:
     assert 'gz::sim::systems::Physics' in plugin_names
     assert 'gz::sim::systems::Sensors' in plugin_names
     assert 'gz::sim::systems::SceneBroadcaster' in plugin_names
+
+
+def test_gui_config_initial_camera_faces_robot_front() -> None:
+    """Gazebo GUI 設定の初期カメラ視点がロボット斜め前方からロボット側を向くことを検証する."""
+    raw_xml = GUI_CONFIG_PATH.read_text(encoding='utf-8')
+    # Gazebo gui.config はルート要素を持たない XML フラグメント形式のためラップして検証する
+    body = raw_xml.split('?>', maxsplit=1)[-1]
+    root = ET.fromstring(f'<gui_config>{body}</gui_config>')
+
+    scene_plugin = root.find("./plugin[@filename='MinimalScene']")
+    assert scene_plugin is not None
+    camera_pose_elem = scene_plugin.find('camera_pose')
+    assert camera_pose_elem is not None and camera_pose_elem.text is not None
+
+    x_m, y_m, z_m, roll_rad, pitch_rad, yaw_rad = (
+        float(v) for v in camera_pose_elem.text.split()
+    )
+
+    # ロボット正面 (+X) 側の斜め上方かつ視認しやすい近距離に配置されていること
+    assert x_m > 0.0
+    assert abs(y_m) > 0.0
+    assert z_m > 0.0
+    assert math.hypot(x_m, y_m, z_m) < 2.0
+
+    # 地面に対して水平 (roll = 0) かつ下向き (pitch > 0) でロボット原点方向 (-X) を向くこと
+    assert abs(roll_rad) < 1e-6
+    assert 0.0 < pitch_rad < math.pi / 2.0
+    look_x = math.cos(yaw_rad) * math.cos(pitch_rad)
+    look_y = math.sin(yaw_rad) * math.cos(pitch_rad)
+    look_z = -math.sin(pitch_rad)
+    assert look_x < 0.0
+    assert look_z < 0.0
+
+    # カメラ視線がロボット・ボルトケース中央付近 (0.09, 0.0, 0.12) をほぼ通ること
+    target_x_m, target_y_m, target_z_m = 0.09, 0.0, 0.12
+    dx_m = target_x_m - x_m
+    dy_m = target_y_m - y_m
+    dz_m = target_z_m - z_m
+    distance_m = math.sqrt(dx_m * dx_m + dy_m * dy_m + dz_m * dz_m)
+    dot = (dx_m * look_x + dy_m * look_y + dz_m * look_z) / distance_m
+    assert dot > 0.999

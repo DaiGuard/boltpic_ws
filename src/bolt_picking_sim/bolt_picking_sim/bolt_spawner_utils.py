@@ -69,24 +69,24 @@ class BoltMaterialSpec:
 
 
 BOLT_MATERIAL_SPECS: dict[str, BoltMaterialSpec] = {
-    # ステンレス鋼（SUS304 相当：明るい銀白色・高金属光沢）
+    # ステンレス鋼（SUS304 相当：明るい銀白色・Ogre2 環境マップ無しでも金属光沢と明るさを保つ PBR 設定）
     'stainless': BoltMaterialSpec(
         material_name='stainless',
-        ambient_rgba=(0.68, 0.71, 0.75, 1.0),
-        diffuse_rgba=(0.74, 0.77, 0.81, 1.0),
-        specular_rgba=(0.90, 0.92, 0.95, 1.0),
-        metalness=0.85,
-        roughness=0.22,
+        ambient_rgba=(0.88, 0.90, 0.94, 1.0),
+        diffuse_rgba=(0.92, 0.94, 0.97, 1.0),
+        specular_rgba=(0.98, 0.99, 1.00, 1.0),
+        metalness=0.25,
+        roughness=0.24,
         density_kg_m3=7930.0,
     ),
     # 鋳鉄（黒皮・暗灰色・マットな粗面）
     'cast_iron': BoltMaterialSpec(
         material_name='cast_iron',
-        ambient_rgba=(0.14, 0.14, 0.15, 1.0),
-        diffuse_rgba=(0.18, 0.18, 0.20, 1.0),
-        specular_rgba=(0.25, 0.25, 0.28, 1.0),
-        metalness=0.45,
-        roughness=0.72,
+        ambient_rgba=(0.10, 0.10, 0.11, 1.0),
+        diffuse_rgba=(0.13, 0.13, 0.15, 1.0),
+        specular_rgba=(0.18, 0.18, 0.20, 1.0),
+        metalness=0.08,
+        roughness=0.85,
         density_kg_m3=7200.0,
     ),
 }

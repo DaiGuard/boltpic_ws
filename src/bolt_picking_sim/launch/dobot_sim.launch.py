@@ -56,6 +56,9 @@ def generate_launch_description() -> LaunchDescription:
     default_spawner_config = os.path.join(
         sim_pkg_share, 'config', 'bolt_spawner.yaml'
     )
+    default_gui_config = os.path.join(
+        sim_pkg_share, 'config', 'gz_sim_gui.config'
+    )
 
     headless_arg = DeclareLaunchArgument(
         'headless',
@@ -73,6 +76,11 @@ def generate_launch_description() -> LaunchDescription:
         'world',
         default_value=default_world_path,
         description='読み込む Gazebo SDF ワールドファイルのパス',
+    )
+    gui_config_arg = DeclareLaunchArgument(
+        'gui_config',
+        default_value=default_gui_config,
+        description='Gazebo GUI の設定ファイル（初期カメラ視点など）のパス',
     )
     spawn_x_arg = DeclareLaunchArgument(
         'x_m',
@@ -114,7 +122,9 @@ def generate_launch_description() -> LaunchDescription:
     gz_args = PythonExpression([
         "'-s -r --headless-rendering ' if '",
         LaunchConfiguration('headless'),
-        "' == 'true' else '-r '",
+        "' == 'true' else '-r --gui-config ' + '",
+        LaunchConfiguration('gui_config'),
+        "' + ' '",
     ])
 
     gz_sim_launch = IncludeLaunchDescription(
@@ -212,6 +222,7 @@ def generate_launch_description() -> LaunchDescription:
         headless_arg,
         use_sim_time_arg,
         world_arg,
+        gui_config_arg,
         spawn_x_arg,
         spawn_y_arg,
         spawn_z_arg,

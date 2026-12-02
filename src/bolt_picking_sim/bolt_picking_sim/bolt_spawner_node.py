@@ -2,9 +2,7 @@
 
 import json
 import math
-import os
 import subprocess
-import tempfile
 import threading
 import time
 
@@ -212,66 +210,52 @@ class BoltSpawnerNode(Node):
         z_m: float,
         yaw_rad: float = 0.0,
     ) -> bool:
-        """一時 SDF ファイルを介して ros_gz_sim create でモデルをスポーンする."""
-        tmp_path = ''
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode='w',
-                suffix='.sdf',
-                encoding='utf-8',
-                delete=False,
-            ) as tmp_file:
-                tmp_file.write(sdf_xml)
-                tmp_path = tmp_file.name
-
-            cmd = [
-                'ros2',
-                'run',
-                'ros_gz_sim',
-                'create',
-                '-world',
-                self._world_name,
-                '-name',
-                entity_name,
-                '-file',
-                tmp_path,
-                '-x',
-                f'{x_m:.6f}',
-                '-y',
-                f'{y_m:.6f}',
-                '-z',
-                f'{z_m:.6f}',
-                '-Y',
-                f'{yaw_rad:.6f}',
-            ]
-            for attempt in range(1, max(1, self._spawn_retry_count) + 1):
-                try:
-                    result = subprocess.run(
-                        cmd,
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                        timeout=self._spawn_cmd_timeout_s,
-                    )
-                except subprocess.TimeoutExpired:
-                    self.get_logger().error(
-                        f'{entity_name} のスポーンがタイムアウトしました '
-                        f'(試行 {attempt}/{self._spawn_retry_count})'
-                    )
-                else:
-                    if result.returncode == 0:
-                        return True
-                    err_msg = (result.stderr or result.stdout).strip()
-                    self.get_logger().warn(
-                        f'{entity_name} のスポーンに失敗しました '
-                        f'(試行 {attempt}/{self._spawn_retry_count}): {err_msg}'
-                    )
-                if attempt < self._spawn_retry_count:
-                    time.sleep(self._spawn_retry_interval_s)
-            return False
-        finally:
-            if tmp_path and os.path.exists(tmp_path):
-                os.remove(tmp_path)
+        """SDF XML 文字列を直接渡して ros_gz_sim create でモデルをスポーンする."""
+        cmd = [
+            'ros2',
+            'run',
+            'ros_gz_sim',
+            'create',
+            '-world',
+            self._world_name,
+            '-name',
+            entity_name,
+            '-string',
+            sdf_xml,
+            '-x',
+            f'{x_m:.6f}',
+            '-y',
+            f'{y_m:.6f}',
+            '-z',
+            f'{z_m:.6f}',
+            '-Y',
+            f'{yaw_rad:.6f}',
+        ]
+        for attempt in range(1, max(1, self._spawn_retry_count) + 1):
+            try:
+                result = subprocess.run(
+                    cmd,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=self._spawn_cmd_timeout_s,
+                )
+            except subprocess.TimeoutExpired:
+                self.get_logger().error(
+                    f'{entity_name} のスポーンがタイムアウトしました '
+                    f'(試行 {attempt}/{self._spawn_retry_count})'
+                )
+            else:
+                if result.returncode == 0:
+                    return True
+                err_msg = (result.stderr or result.stdout).strip()
+                self.get_logger().warn(
+                    f'{entity_name} のスポーンに失敗しました '
+                    f'(試行 {attempt}/{self._spawn_retry_count}): {err_msg}'
+                )
+            if attempt < self._spawn_retry_count:
+                time.sleep(self._spawn_retry_interval_s)
+        return False
 
     def _remove_gz_entity(self, entity_name: str) -> bool:
         """Gazebo ワールドから指定名のモデルを削除する."""
