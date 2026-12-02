@@ -13,8 +13,8 @@
   <xacro:arg name="camera_height_px" default="480"/>
   <xacro:arg name="camera_fps" default="30"/>
   <xacro:arg name="camera_fov_rad" default="1.0471975512"/>
-  <xacro:arg name="camera_topic" default="/camera/image_raw"/>
-  <xacro:arg name="camera_info_topic" default="/camera/camera_info"/>
+  <xacro:arg name="camera_topic" default="/camera/color/image_raw"/>
+  <xacro:arg name="camera_info_topic" default="/camera/color/camera_info"/>
 
   <xacro:property name="prefix" value="$(arg prefix)"/>
   <xacro:property name="J_PI" value="3.1415926535897931"/>
