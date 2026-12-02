@@ -1,0 +1,30 @@
+# YOLO ボルト検出ノード用パラメータ設定
+bolt_detector:
+  ros__parameters:
+    input_image_topic: "/camera/color/image_raw"
+    detections_topic: "/bolt_detector/detections"
+    debug_image_topic: "/bolt_detector/debug_image"
+    publish_debug_image: true
+
+    yolo:
+      # ファインチューニングなしの Open-Vocabulary YOLO モデル
+      # パッケージ内 models/ 配下を package:// 形式で参照（cd 不要）
+      # 将来カスタム学習モデルへ差し替える場合は model_path を変更し text_prompts を [""] にする
+      model_path: "package://bolt_picking_vision/models/yoloe-11s-seg.pt"
+      text_prompts: ["small metal object", "metal bolt", "screw"]
+      confidence_threshold: 0.10
+      iou_threshold: 0.45
+      image_size_px: 640
+      device: "cpu"
+      # 空文字のみのリストで全クラス対象（特定クラス名のみに絞る場合はクラス名を指定）
+      target_classes: [""]
+      # 配信・描画時のクラス名統一ラベル（空文字で元の検出クラス名を使用）
+      output_class_name: "bolt"
+      min_box_size_px: 8.0
+      max_box_area_ratio: 0.25
+
+    output:
+      save_detection_image: false
+      save_image_path: ""
+      save_only_once: true
+      save_only_when_detected: true

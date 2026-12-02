@@ -21,6 +21,7 @@ venv/
 # Large model weights & rosbag data
 *.pt
 *.onnx
+*.ts
 *.bag
 *.db3
 *.mcap
