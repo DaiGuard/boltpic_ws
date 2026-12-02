@@ -336,6 +336,39 @@
     <mimic joint="${prefix}_joint_prismatic_l" multiplier="-1.0" offset="0.0"/>
   </joint>
 
+  <!-- RealSense 固定用カメラブラケット（magician_link_4 座標系基準、STL は mm 単位） -->
+  <link name="camera_bracket_link">
+    <xacro:box_inertial
+      mass_kg="0.012"
+      x_m="0.0404"
+      y_m="0.057"
+      z_m="0.0212"
+      origin_xyz="0.110 0 0.013"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh
+          filename="package://bolt_picking_sim/meshes/realsense_bracket.stl"
+          scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="camera_bracket_material">
+        <color rgba="0.22 0.24 0.28 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0.112 0 0.014" rpy="0 $(arg camera_pitch_rad) 0"/>
+      <geometry>
+        <box size="0.038 0.057 0.009"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="camera_bracket_joint" type="fixed">
+    <parent link="${prefix}_link_4"/>
+    <child link="camera_bracket_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
   <!-- オンハンドカメラ筐体リンク（magician_link_4 に固定、2指ハンド先端方向へ傾けて配置） -->
   <link name="camera_mount_link">
     <xacro:box_inertial
@@ -347,7 +380,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://dobot_description/meshes/dae/camera.dae"/>
+        <mesh filename="package://bolt_picking_sim/meshes/realsense_d435i.dae"/>
       </geometry>
     </visual>
     <collision>
@@ -387,11 +420,25 @@
   </joint>
 
   <!-- Fixed joint を Gazebo SDF 変換時に保持 -->
+  <gazebo reference="camera_bracket_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
   <gazebo reference="camera_mount_joint">
     <preserveFixedJoint>true</preserveFixedJoint>
   </gazebo>
   <gazebo reference="camera_joint">
     <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <!-- Gazebo 表示用ブラケットマテリアル -->
+  <gazebo reference="camera_bracket_link">
+    <visual>
+      <material>
+        <ambient>0.22 0.24 0.28 1.0</ambient>
+        <diffuse>0.22 0.24 0.28 1.0</diffuse>
+        <specular>0.3 0.3 0.3 1.0</specular>
+      </material>
+    </visual>
   </gazebo>
 
   <!-- Gazebo オンハンドカメラセンサー定義 -->

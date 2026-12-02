@@ -161,6 +161,7 @@ colcon build --symlink-install
   - `source /opt/ros/jazzy/setup.bash`（または `setup.sh`）などの環境セットアップコマンドの実行
   - `dobot_ws/` 外のデータ・ファイルの参照（読み取りのみ）
   - ファイルやシステム状態に変更を加えない確認用コマンドの実行（例: `ls`, `find`, `grep`, `cat`, `which`, `git status` / `git diff` / `git log`, `ros2 topic` / `ros2 node` / `ros2 pkg` 等の参照系コマンド）。これらに都度許可を求めない
+  - テスト実行・動作確認（テストラン）コマンドの実行（例: `colcon test`, `colcon test-result`, `pytest`, `ros2 launch`, `ros2 run`, `xacro`, Gazebo シミュレータでのテスト実行等）。これらに都度許可を求めない
   - Blender MCP（`blender-mcp`）ツールの使用（3Dモデルの作成・編集・エクスポート、シーン確認・レンダリングなど）
 - **事前に許可が必要な操作**:
   - `dobot_ws/` 外のファイル・フォルダへの変更（作成・編集・削除）

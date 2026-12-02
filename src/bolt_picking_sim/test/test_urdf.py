@@ -40,11 +40,33 @@ def test_xacro_expands_valid_urdf() -> None:
         'magician_link_gripper_core',
         'magician_link_gripper_jaw_left',
         'magician_link_gripper_jaw_right',
+        'camera_bracket_link',
         'camera_mount_link',
         'camera_link',
         'camera_optical_frame',
     }
     assert expected_links.issubset(link_names)
+
+    # カメラブラケットリンクが自作 STL メッシュを参照していることを確認
+    bracket_link = root.find("./link[@name='camera_bracket_link']")
+    assert bracket_link is not None
+    bracket_mesh = bracket_link.find('./visual/geometry/mesh')
+    assert bracket_mesh is not None
+    assert bracket_mesh.attrib.get('filename') == (
+        'package://bolt_picking_sim/meshes/realsense_bracket.stl'
+    )
+    assert bracket_mesh.attrib.get('scale') == '0.001 0.001 0.001'
+    assert (PACKAGE_ROOT / 'meshes' / 'realsense_bracket.stl').is_file()
+
+    # カメラ筐体リンクが法線・マテリアル付き RealSense 単体メッシュを参照していることを確認
+    camera_link = root.find("./link[@name='camera_mount_link']")
+    assert camera_link is not None
+    camera_mesh = camera_link.find('./visual/geometry/mesh')
+    assert camera_mesh is not None
+    assert camera_mesh.attrib.get('filename') == (
+        'package://bolt_picking_sim/meshes/realsense_d435i.dae'
+    )
+    assert (PACKAGE_ROOT / 'meshes' / 'realsense_d435i.dae').is_file()
 
     # 物理リンクすべてに正の質量が設定されていることを確認
     static_dummy_links = {'world', 'magician_root_link', 'camera_optical_frame'}
