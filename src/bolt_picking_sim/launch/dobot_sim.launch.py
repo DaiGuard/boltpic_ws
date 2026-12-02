@@ -10,6 +10,7 @@ from launch.actions import (
     IncludeLaunchDescription,
     SetEnvironmentVariable,
 )
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
     Command,
@@ -52,6 +53,9 @@ def generate_launch_description() -> LaunchDescription:
     default_controller_config = os.path.join(
         sim_pkg_share, 'config', 'dobot_sim_controller.yaml'
     )
+    default_spawner_config = os.path.join(
+        sim_pkg_share, 'config', 'bolt_spawner.yaml'
+    )
 
     headless_arg = DeclareLaunchArgument(
         'headless',
@@ -89,6 +93,17 @@ def generate_launch_description() -> LaunchDescription:
         'yaw_rad',
         default_value='0.0',
         description='ロボットのスポーン Yaw 角 [rad]',
+    )
+    spawn_bolts_arg = DeclareLaunchArgument(
+        'spawn_bolts',
+        default_value='true',
+        choices=['true', 'false'],
+        description='起動時にボルトケースおよびランダムボルト 5 本を自動スポーンするか',
+    )
+    bolt_seed_arg = DeclareLaunchArgument(
+        'bolt_seed',
+        default_value='-1',
+        description='ランダムボルト生成の乱数シード（-1 で毎回ランダム）',
     )
 
     set_gz_resource_path = SetEnvironmentVariable(
@@ -174,6 +189,25 @@ def generate_launch_description() -> LaunchDescription:
         ],
     )
 
+    bolt_spawner_node = Node(
+        package='bolt_picking_sim',
+        executable='bolt_spawner',
+        name='bolt_spawner',
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('spawn_bolts')),
+        parameters=[
+            default_spawner_config,
+            {
+                'use_sim_time': ParameterValue(
+                    LaunchConfiguration('use_sim_time'), value_type=bool
+                ),
+                'random_seed': ParameterValue(
+                    LaunchConfiguration('bolt_seed'), value_type=int
+                ),
+            },
+        ],
+    )
+
     return LaunchDescription([
         headless_arg,
         use_sim_time_arg,
@@ -182,10 +216,13 @@ def generate_launch_description() -> LaunchDescription:
         spawn_y_arg,
         spawn_z_arg,
         spawn_yaw_arg,
+        spawn_bolts_arg,
+        bolt_seed_arg,
         set_gz_resource_path,
         gz_sim_launch,
         robot_state_publisher_node,
         spawn_dobot_node,
         ros_gz_bridge_node,
         dobot_sim_controller_node,
+        bolt_spawner_node,
     ])

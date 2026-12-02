@@ -30,6 +30,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'bolt_spawner = bolt_picking_sim.bolt_spawner_node:main',
             'dobot_sim_controller = bolt_picking_sim.dobot_sim_controller_node:main',
         ],
     },
