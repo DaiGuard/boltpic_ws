@@ -1,0 +1,5 @@
+repositories:
+  magician_ros2:
+    type: git
+    url: https://github.com/jkaniuka/magician_ros2.git
+    version: v1.0.0

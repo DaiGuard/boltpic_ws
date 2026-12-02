@@ -1,0 +1,73 @@
+# Gazebo Harmonic と ROS 2 間のトピックブリッジ設定
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/joint_states"
+  gz_topic_name: "/joint_states"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "gz.msgs.Model"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/image_raw"
+  gz_topic_name: "/camera/image_raw"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/camera_info"
+  gz_topic_name: "/camera/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "gz.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+
+# ROS 2 -> Gazebo 各関節の目標位置コマンド
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_1"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_1"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_2"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_2"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_3"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_3"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_mimic_1"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_mimic_1"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_mimic_2"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_mimic_2"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_4"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_4"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_prismatic_l"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_prismatic_l"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/dobot_magician/cmd_pos/magician_joint_prismatic_r"
+  gz_topic_name: "/dobot_magician/cmd_pos/magician_joint_prismatic_r"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ

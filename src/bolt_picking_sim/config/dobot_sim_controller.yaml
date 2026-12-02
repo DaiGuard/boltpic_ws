@@ -1,0 +1,28 @@
+# Dobot Magician Gazebo 互換制御アダプタ用パラメータ設定
+dobot_sim_controller:
+  ros__parameters:
+    command_topic_prefix: "/dobot_magician/cmd_pos"
+    state_publish_rate_hz: 20.0
+    kinematics:
+      rear_arm_length_mm: 135.0
+      forearm_length_mm: 147.0
+    limits:
+      axis_1_min_deg: -125.0
+      axis_1_max_deg: 125.0
+      axis_2_min_deg: -5.0
+      axis_2_max_deg: 90.0
+      axis_3_min_deg: -15.0
+      axis_3_max_deg: 70.0
+      axis_4_min_deg: -150.0
+      axis_4_max_deg: 150.0
+    motion:
+      max_joint_speed_deg_s: 90.0
+      max_linear_speed_mm_s: 150.0
+      control_rate_hz: 25.0
+      position_tolerance_mm: 2.0
+      angle_tolerance_deg: 1.5
+      action_timeout_s: 15.0
+    gripper:
+      open_position_m: 0.0135
+      close_position_m: 0.0
+      actuation_wait_s: 0.4

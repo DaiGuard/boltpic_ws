@@ -1,0 +1,448 @@
+<?xml version="1.0"?>
+<!-- オンハンドカメラ付き Dobot Magician の Gazebo Harmonic 対応 URDF (xacro) -->
+<robot xmlns:xacro="http://ros.org/wiki/xacro" name="dobot_magician">
+
+  <!-- 外部から指定可能なパラメータ（単位サフィックス明示） -->
+  <xacro:arg name="prefix" default="magician"/>
+  <xacro:arg name="camera_x_m" default="0.108"/>
+  <xacro:arg name="camera_y_m" default="0.0"/>
+  <xacro:arg name="camera_z_m" default="-0.015"/>
+  <!-- 真下 (-Z) から 2 指ハンド先端 (0.060, 0, -0.105) 方向への傾き角 [rad]（約 28.1 deg） -->
+  <xacro:arg name="camera_pitch_rad" default="0.490"/>
+  <xacro:arg name="camera_width_px" default="640"/>
+  <xacro:arg name="camera_height_px" default="480"/>
+  <xacro:arg name="camera_fps" default="30"/>
+  <xacro:arg name="camera_fov_rad" default="1.0471975512"/>
+  <xacro:arg name="camera_topic" default="/camera/image_raw"/>
+  <xacro:arg name="camera_info_topic" default="/camera/camera_info"/>
+
+  <xacro:property name="prefix" value="$(arg prefix)"/>
+  <xacro:property name="J_PI" value="3.1415926535897931"/>
+
+  <!-- Dobot Magician のキネマティクス定数（dobot_description 互換、単位: m / rad） -->
+  <xacro:property name="link_base_length_m" value="0.131305"/>
+  <xacro:property name="link_2_length_m" value="0.135"/>
+  <xacro:property name="link_3_length_m" value="0.147"/>
+  <xacro:property name="link_4_length_m" value="${0.041 + 0.019}"/>
+
+  <xacro:property name="joint_1_lower_rad" value="${-125.0 / 180.0 * J_PI}"/>
+  <xacro:property name="joint_1_upper_rad" value="${125.0 / 180.0 * J_PI}"/>
+
+  <xacro:property name="joint_2_offset_rad" value="${20.0 / 180.0 * J_PI}"/>
+  <xacro:property name="joint_2_lower_rad" value="${-5.0 / 180.0 * J_PI}"/>
+  <xacro:property name="joint_2_upper_rad" value="${90.0 / 180.0 * J_PI}"/>
+
+  <!-- URDF の joint_3 は相対角 (theta3 - theta2) のため全可動域 [-105°, +75°] をカバー -->
+  <xacro:property name="joint_3_offset_rad" value="${7.0 / 180.0 * J_PI}"/>
+  <xacro:property name="joint_3_lower_rad" value="${-105.0 / 180.0 * J_PI}"/>
+  <xacro:property name="joint_3_upper_rad" value="${75.0 / 180.0 * J_PI}"/>
+
+  <xacro:property name="joint_5_lower_rad" value="${-150.0 / 180.0 * J_PI}"/>
+  <xacro:property name="joint_5_upper_rad" value="${150.0 / 180.0 * J_PI}"/>
+
+  <!-- 既存 DAE メッシュの視覚オフセット（dobot_description と同一） -->
+  <xacro:property name="link_2_visual_xyz" value="0 0 0"/>
+  <xacro:property name="link_2_visual_rpy" value="0 ${-joint_2_offset_rad} 0"/>
+
+  <xacro:property
+    name="link_3_visual_xyz"
+    value="${link_2_length_m * sin(joint_3_offset_rad)} 0 ${-link_2_length_m + (link_2_length_m - link_2_length_m * cos(joint_3_offset_rad))}"/>
+  <xacro:property
+    name="link_3_visual_rpy"
+    value="0 ${-joint_2_offset_rad - joint_3_offset_rad} 0"/>
+
+  <xacro:property
+    name="link_4_visual_x_m"
+    value="${-1.0 * (link_2_length_m * sin(joint_2_offset_rad) + link_3_length_m * cos(joint_2_offset_rad + joint_3_offset_rad))}"/>
+  <xacro:property
+    name="link_4_visual_z_m"
+    value="${link_2_length_m - 1.0 * (link_2_length_m * cos(joint_2_offset_rad) + link_3_length_m * sin(joint_2_offset_rad + joint_3_offset_rad))}"/>
+  <xacro:property name="link_4_visual_xyz" value="${link_4_visual_x_m} 0 ${link_4_visual_z_m}"/>
+
+  <xacro:property
+    name="gripper_visual_x_m"
+    value="${-1.0 * (link_2_length_m * sin(joint_2_offset_rad) + link_3_length_m * cos(joint_2_offset_rad + joint_3_offset_rad) + link_4_length_m) + 0.23517 + 0.0019}"/>
+  <xacro:property
+    name="gripper_visual_z_m"
+    value="${link_4_visual_z_m + 0.0497517 - 0.003 - 0.016}"/>
+
+  <!-- 直方体の慣性テンソル計算マクロ -->
+  <xacro:macro name="box_inertial" params="mass_kg x_m y_m z_m origin_xyz:='0 0 0'">
+    <inertial>
+      <origin xyz="${origin_xyz}" rpy="0 0 0"/>
+      <mass value="${mass_kg}"/>
+      <inertia
+        ixx="${mass_kg * (y_m * y_m + z_m * z_m) / 12.0}"
+        ixy="0.0"
+        ixz="0.0"
+        iyy="${mass_kg * (x_m * x_m + z_m * z_m) / 12.0}"
+        iyz="0.0"
+        izz="${mass_kg * (x_m * x_m + y_m * y_m) / 12.0}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Gazebo 関節位置制御プラグインマクロ（外部トピック制御・重力補償対応） -->
+  <xacro:macro
+    name="gz_joint_pos_controller"
+    params="joint_name p_gain:=100.0 i_gain:=5.0 d_gain:=10.0 cmd_limit:=200.0 initial_pos:=0.0">
+    <gazebo>
+      <plugin
+        filename="gz-sim-joint-position-controller-system"
+        name="gz::sim::systems::JointPositionController">
+        <joint_name>${joint_name}</joint_name>
+        <topic>/dobot_magician/cmd_pos/${joint_name}</topic>
+        <p_gain>${p_gain}</p_gain>
+        <i_gain>${i_gain}</i_gain>
+        <d_gain>${d_gain}</d_gain>
+        <i_max>20.0</i_max>
+        <i_min>-20.0</i_min>
+        <cmd_max>${cmd_limit}</cmd_max>
+        <cmd_min>${-cmd_limit}</cmd_min>
+        <initial_position>${initial_pos}</initial_position>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- ワールド固定基準リンク（z = 0 がロボット底面＝作業面） -->
+  <link name="world"/>
+
+  <link name="${prefix}_root_link"/>
+
+  <joint name="world_to_${prefix}_root" type="fixed">
+    <parent link="world"/>
+    <child link="${prefix}_root_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ベースリンク -->
+  <link name="${prefix}_base_link">
+    <xacro:box_inertial mass_kg="2.5" x_m="0.158" y_m="0.158" z_m="0.074" origin_xyz="0 0 -0.09"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/magicianBase.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.095" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.158 0.158 0.072"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_base" type="fixed">
+    <parent link="${prefix}_root_link"/>
+    <child link="${prefix}_base_link"/>
+    <origin xyz="0 0 ${link_base_length_m}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Link 1（ベース旋回軸） -->
+  <link name="${prefix}_link_1">
+    <xacro:box_inertial mass_kg="0.4" x_m="0.10" y_m="0.10" z_m="0.08" origin_xyz="0 0 -0.02"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/magicianLink1.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.055" length="0.075"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_1" type="revolute">
+    <parent link="${prefix}_base_link"/>
+    <child link="${prefix}_link_1"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="200.0" velocity="2.0" lower="${joint_1_lower_rad}" upper="${joint_1_upper_rad}"/>
+    <dynamics damping="0.5" friction="0.1"/>
+  </joint>
+
+  <!-- Link 2（リアアーム） -->
+  <link name="${prefix}_link_2">
+    <xacro:box_inertial mass_kg="0.25" x_m="0.04" y_m="0.06" z_m="0.14" origin_xyz="0 0 0.0675"/>
+    <visual>
+      <origin xyz="${link_2_visual_xyz}" rpy="${link_2_visual_rpy}"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/magicianLink2.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.0675" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.035 0.045 0.135"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_2" type="revolute">
+    <parent link="${prefix}_link_1"/>
+    <child link="${prefix}_link_2"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="200.0" velocity="2.0" lower="${joint_2_lower_rad}" upper="${joint_2_upper_rad}"/>
+    <dynamics damping="0.5" friction="0.1"/>
+  </joint>
+
+  <!-- Link 3（フォアアーム） -->
+  <link name="${prefix}_link_3">
+    <xacro:box_inertial mass_kg="0.2" x_m="0.147" y_m="0.04" z_m="0.04" origin_xyz="0.0735 0 0"/>
+    <visual>
+      <origin xyz="${link_3_visual_xyz}" rpy="${link_3_visual_rpy}"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/magicianLink3.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.0735 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.14 0.035 0.035"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_3" type="revolute">
+    <parent link="${prefix}_link_2"/>
+    <child link="${prefix}_link_3"/>
+    <origin xyz="0 0 ${link_2_length_m}" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="200.0" velocity="2.0" lower="${joint_3_lower_rad}" upper="${joint_3_upper_rad}"/>
+    <dynamics damping="0.5" friction="0.1"/>
+  </joint>
+
+  <!-- 平行リンク機構のピッチ補正用仮想リンク -->
+  <link name="${prefix}_link_virtual">
+    <xacro:box_inertial mass_kg="0.02" x_m="0.01" y_m="0.01" z_m="0.01"/>
+  </link>
+
+  <joint name="${prefix}_joint_mimic_1" type="revolute">
+    <parent link="${prefix}_link_3"/>
+    <child link="${prefix}_link_virtual"/>
+    <origin xyz="${link_3_length_m} 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="200.0" velocity="2.0" lower="${-J_PI}" upper="${J_PI}"/>
+    <dynamics damping="0.2" friction="0.05"/>
+    <mimic joint="${prefix}_joint_2" multiplier="-1.0" offset="0.0"/>
+  </joint>
+
+  <!-- Link 4（常に水平を保つエンドエフェクタ・カメラ取付部） -->
+  <link name="${prefix}_link_4">
+    <xacro:box_inertial mass_kg="0.15" x_m="0.06" y_m="0.04" z_m="0.04" origin_xyz="0.03 0 0"/>
+    <visual>
+      <origin xyz="${link_4_visual_xyz}" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/magicianLink4.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.03 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.055 0.035 0.035"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_mimic_2" type="revolute">
+    <parent link="${prefix}_link_virtual"/>
+    <child link="${prefix}_link_4"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="200.0" velocity="2.0" lower="${-J_PI}" upper="${J_PI}"/>
+    <dynamics damping="0.2" friction="0.05"/>
+    <mimic joint="${prefix}_joint_3" multiplier="-1.0" offset="0.0"/>
+  </joint>
+
+  <!-- 2指グリッパ本体 -->
+  <link name="${prefix}_link_gripper_core">
+    <xacro:box_inertial mass_kg="0.08" x_m="0.03" y_m="0.05" z_m="0.05" origin_xyz="0 0 -0.02"/>
+    <visual>
+      <origin xyz="${gripper_visual_x_m} 0 ${gripper_visual_z_m}" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/gripper_core.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.025 0.045 0.045"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_4" type="revolute">
+    <parent link="${prefix}_link_4"/>
+    <child link="${prefix}_link_gripper_core"/>
+    <origin xyz="${link_4_length_m} 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="50.0" velocity="2.0" lower="${joint_5_lower_rad}" upper="${joint_5_upper_rad}"/>
+    <dynamics damping="0.2" friction="0.05"/>
+  </joint>
+
+  <!-- 2指グリッパ左爪 -->
+  <link name="${prefix}_link_gripper_jaw_left">
+    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 0.01 -0.06"/>
+    <visual>
+      <origin xyz="${gripper_visual_x_m} -0.0009 ${gripper_visual_z_m}" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/jaw_left.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0.01 -0.06" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.012 0.008 0.045"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_prismatic_l" type="prismatic">
+    <parent link="${prefix}_link_gripper_core"/>
+    <child link="${prefix}_link_gripper_jaw_left"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="20.0" velocity="0.2" lower="0.0" upper="0.0135"/>
+    <dynamics damping="0.2" friction="0.05"/>
+  </joint>
+
+  <!-- 2指グリッパ右爪 -->
+  <link name="${prefix}_link_gripper_jaw_right">
+    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 -0.01 -0.06"/>
+    <visual>
+      <origin xyz="${gripper_visual_x_m} 0.0009 ${gripper_visual_z_m}" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/jaw_right.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 -0.01 -0.06" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.012 0.008 0.045"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_prismatic_r" type="prismatic">
+    <parent link="${prefix}_link_gripper_core"/>
+    <child link="${prefix}_link_gripper_jaw_right"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="20.0" velocity="0.2" lower="-0.0135" upper="0.0"/>
+    <dynamics damping="0.2" friction="0.05"/>
+    <mimic joint="${prefix}_joint_prismatic_l" multiplier="-1.0" offset="0.0"/>
+  </joint>
+
+  <!-- オンハンドカメラ筐体リンク（magician_link_4 に固定、2指ハンド先端方向へ傾けて配置） -->
+  <link name="camera_mount_link">
+    <xacro:box_inertial
+      mass_kg="0.07"
+      x_m="0.025"
+      y_m="0.09"
+      z_m="0.025"
+      origin_xyz="0 0 0.0125"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://dobot_description/meshes/dae/camera.dae"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.0125" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.025 0.09 0.025"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="camera_mount_joint" type="fixed">
+    <parent link="${prefix}_link_4"/>
+    <child link="camera_mount_link"/>
+    <origin
+      xyz="$(arg camera_x_m) $(arg camera_y_m) $(arg camera_z_m)"
+      rpy="0 $(arg camera_pitch_rad) 0"/>
+  </joint>
+
+  <!-- Gazebo カメラセンサー用リンク（camera_mount_link の -Z レンズ正面に +X 光軸を一致） -->
+  <link name="camera_link">
+    <xacro:box_inertial mass_kg="0.005" x_m="0.01" y_m="0.01" z_m="0.01"/>
+  </link>
+
+  <joint name="camera_joint" type="fixed">
+    <parent link="camera_mount_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0 0 0" rpy="0 ${J_PI / 2.0} 0"/>
+  </joint>
+
+  <!-- ROS 標準カメラ光学座標系（+Z: 光軸＝2指ハンド先端方向、+X: 画像右、+Y: 画像下） -->
+  <link name="camera_optical_frame"/>
+
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="${-J_PI / 2.0} 0 ${-J_PI / 2.0}"/>
+  </joint>
+
+  <!-- Fixed joint を Gazebo SDF 変換時に保持 -->
+  <gazebo reference="camera_mount_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+  <gazebo reference="camera_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <!-- Gazebo オンハンドカメラセンサー定義 -->
+  <gazebo reference="camera_link">
+    <sensor name="onhand_camera" type="camera">
+      <always_on>true</always_on>
+      <update_rate>$(arg camera_fps)</update_rate>
+      <visualize>true</visualize>
+      <topic>$(arg camera_topic)</topic>
+      <gz_frame_id>camera_optical_frame</gz_frame_id>
+      <camera name="onhand_camera">
+        <camera_info_topic>$(arg camera_info_topic)</camera_info_topic>
+        <horizontal_fov>$(arg camera_fov_rad)</horizontal_fov>
+        <image>
+          <width>$(arg camera_width_px)</width>
+          <height>$(arg camera_height_px)</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.02</near>
+          <far>5.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <!-- Gazebo 関節状態パブリッシャ（ROS 2 の /joint_states へブリッジ） -->
+  <gazebo>
+    <plugin
+      filename="gz-sim-joint-state-publisher-system"
+      name="gz::sim::systems::JointStatePublisher">
+      <topic>/joint_states</topic>
+      <joint_name>${prefix}_joint_1</joint_name>
+      <joint_name>${prefix}_joint_2</joint_name>
+      <joint_name>${prefix}_joint_3</joint_name>
+      <joint_name>${prefix}_joint_mimic_1</joint_name>
+      <joint_name>${prefix}_joint_mimic_2</joint_name>
+      <joint_name>${prefix}_joint_4</joint_name>
+      <joint_name>${prefix}_joint_prismatic_l</joint_name>
+      <joint_name>${prefix}_joint_prismatic_r</joint_name>
+    </plugin>
+  </gazebo>
+
+  <!-- 各関節の位置制御コントローラ -->
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_1" p_gain="120.0" i_gain="5.0" d_gain="12.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_2" p_gain="180.0" i_gain="15.0" d_gain="16.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_3" p_gain="160.0" i_gain="12.0" d_gain="14.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_1" p_gain="120.0" i_gain="8.0" d_gain="10.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_2" p_gain="120.0" i_gain="8.0" d_gain="10.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_4" p_gain="40.0" i_gain="2.0" d_gain="4.0" cmd_limit="50.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_l" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_r" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
+
+</robot>

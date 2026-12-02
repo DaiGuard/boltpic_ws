@@ -1,0 +1,33 @@
+# ROS 2 build artifacts
+/build/
+/install/
+/log/
+
+# External repositories managed by vcstool (dependencies.repos)
+/src/magician_ros2/
+
+# Local agent / MCP configuration (contains environment-specific paths)
+/.agents/
+
+# Python cache & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Large model weights & rosbag data
+*.pt
+*.onnx
+*.bag
+*.db3
+*.mcap
+
+# OS & editor files
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
