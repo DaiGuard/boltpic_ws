@@ -18,12 +18,15 @@ ROS: Jazzy
 ### 主要ディレクトリ・パッケージ
 
 ```bash
-dobot_ws/
+boltpic_ws/
     ├ build/ # パッケージをビルドした際の一時ファイル ※操作禁止
     ├ install/ # パッケージをビルドした生成ファイル ※操作禁止
-    ├ log/ # ビルドログを格納するフォルダ　※操作禁止
+    ├ log/ # ビルドログを格納するフォルダ ※操作禁止
+    ├ outputs/ # 検証用の出力画像など
     └ src/ # パッケージのソースコードを格納するフォルダ
-        └ magician_ros2/ # Dobot Magicianに必要なパッケージ
+        ├ bolt_picking_sim/ # Gazebo シミュレーションパッケージ（自作）
+        ├ bolt_picking_vision/ # RealSense カメラ取得・YOLO 検出パッケージ（自作）
+        └ magician_ros2/ # Dobot Magician に必要なパッケージ（外部リポジトリ）
 ```
 ### 編集対象外・自動生成ファイル
 
@@ -32,10 +35,50 @@ dobot_ws/
 - Githubからクローンした既存パッケージを変更する場合は許可を求めること
 
 ## 3. 開発コマンド
+### 必要パッケージのインストール
+
+> `.venv` は ROS 2 Jazzy の Python 環境（`cv_bridge` 等）と不一致を起こすため使用せず、システム Python（`/usr/bin/python3`）上で統一して導入する。
+
+#### 1. ROS 2 / Gazebo / RealSense パッケージ（APT）
+```bash
+sudo apt update
+sudo apt install -y \
+  python3-vcstool \
+  ros-jazzy-cv-bridge \
+  ros-jazzy-realsense2-camera \
+  ros-jazzy-realsense2-description \
+  ros-jazzy-ros-gz-bridge \
+  ros-jazzy-ros-gz-image \
+  ros-jazzy-ros-gz-sim \
+  ros-jazzy-vision-msgs \
+  ros-jazzy-xacro
+```
+
+#### 2. 外部リポジトリの取得（初回クローン時）
+```bash
+vcs import src < dependencies.repos
+```
+
+#### 3. YOLO 推論用 Python パッケージ（システム Python / `--user`）
+ROS 2 Jazzy 標準の `numpy==1.26.4` と `colcon test` 互換のシステム `setuptools`（68 系）を維持するため、以下の手順で導入する。
+```bash
+pip3 install --user --break-system-packages \
+  --index-url https://download.pytorch.org/whl/cpu \
+  --extra-index-url https://pypi.org/simple \
+  "numpy==1.26.4" "opencv-python-headless<4.12" torch torchvision ultralytics
+
+# Open-Vocabulary YOLO（YOLOE）のテキストプロンプト処理用依存
+pip3 install --user --break-system-packages --no-deps \
+  ftfy regex tqdm wcwidth git+https://github.com/ultralytics/CLIP.git
+
+# torch の依存で新しい setuptools が入った場合は colcon test 互換のため削除しシステム版を使用
+pip3 uninstall -y --break-system-packages setuptools
+```
+
 ### 環境セットアップ
 
 ```bash
-source /opt/ros/jazzy/setup.sh
+source /opt/ros/jazzy/setup.bash
 source ./install/setup.bash
 ```
 
@@ -46,8 +89,28 @@ colcon build --symlink-install
 ```
 
 ### テスト
+```bash
+colcon test --packages-select bolt_picking_sim bolt_picking_vision
+colcon test-result --verbose
+```
+
 ### Lint・フォーマット
+`ament_flake8` および `ament_pep257` を単体テストに組み込んでいるため、上記の `colcon test` で同時に検証される。
+
 ### 実行・動作確認
+```bash
+# 1. Gazebo シミュレータ（オンハンドカメラ付き Dobot + ボルト自動スポーン）
+ros2 launch bolt_picking_sim dobot_sim.launch.py
+
+# 2. 実機 RealSense D435 カメラ起動（/camera/color/image_raw に統一）
+ros2 launch bolt_picking_vision realsense_camera.launch.py
+
+# 3. YOLO ボルト検出ノード起動（検出結果画像の保存オプション付き）
+ros2 launch bolt_picking_vision bolt_detector.launch.py \
+  use_sim_time:=true \
+  save_detection_image:=true \
+  save_image_path:=/home/dai_guard/Workspaces/boltpic_ws/outputs/bolt_detection_result.png
+```
 
 ## 4. コーディング規約・設計方針
 ### スタイル・命名規則
@@ -168,5 +231,9 @@ colcon build --symlink-install
   - GitHub からクローンした既存パッケージ（`src/magician_ros2/` 等）の変更
 
 ### 既知の罠・注意点
+- **`.venv` は使用しない**: ROS 2 Jazzy の `rclpy` / `cv_bridge` はシステム Python 3.12 および `numpy==1.26.4` 向けにビルドされているため、仮想環境や `numpy>=2` を混在させると ABI 不一致やインポートエラーが発生する。
+- **`setuptools` のバージョン競合**: `torch` インストール時に `~/.local` へ `setuptools>=72` が入ると、`colcon test` が `NO TESTS RAN`（exit code 5）で失敗する。`pip3 uninstall -y --break-system-packages setuptools` で Ubuntu 標準版（68 系）へ戻すこと。
+- **カメラトピックの統一**: Gazebo（`bolt_picking_sim`）と実機 RealSense D435（`bolt_picking_vision`）はどちらも `/camera/color/image_raw` および `/camera/color/camera_info`（`640x480` / `30fps` / `rgb8`）に統一している。
+- **YOLO 重みファイルの配置と自動取得**: [yolo_params.yaml](src/bolt_picking_vision/config/yolo_params.yaml) では `package://bolt_picking_vision/models/yoloe-11s-seg.pt` 形式で参照しており、読み込み時のみ同 `models/` ディレクトリで `mobileclip_blt.ts` も含めて解決されるため、起動時の `cd` は不要。なお `*.pt` / `*.ts` は `.gitignore` 対象のため、新規環境では初回起動時に自動ダウンロードされる。
 
 ## 7. 関連ドキュメント・参照先
