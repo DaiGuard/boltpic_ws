@@ -79,3 +79,57 @@ source /opt/ros/humble/setup.bash
 source install/setup.bash
 ros2 launch bolt_picking_sim dobot_sim.launch.py
 ```
+
+## Docker を使った動作テスト（Ubuntu 22.04 / ROS 2 Humble + GUI 共有）
+
+Ubuntu 24.04 などのホスト環境から Ubuntu 22.04 / ROS 2 Humble 環境でのビルド・単体テスト・Gazebo 等の GUI 実行を行うための Docker 環境を用意しています。
+ホスト側の `src/` と `outputs/` のみをコンテナ内（`/ws/src`, `/ws/outputs`）へマウントし、`build/`・`install/`・`log/` は Docker 名前付きボリュームへ分離されるため、ホスト側のビルド成果物と干渉しません。
+
+### 1. イメージのビルド
+
+```bash
+./docker/run.sh build
+```
+
+### 2. コンテナの起動（ホスト GUI 共有）
+
+NVIDIA Container Runtime が有効なホストでは GPU 描画設定（`docker/compose.nvidia.yml`）を自動で適用し、`xhost +local:docker` によりホスト画面への GUI 共有を有効化します。
+
+```bash
+./docker/run.sh up
+```
+
+> NVIDIA GPU を使わない場合は `./docker/run.sh --no-gpu up` を指定してください。
+
+### 3. コンテナ内でのビルド・単体テスト
+
+```bash
+./docker/run.sh build-ws
+./docker/run.sh test
+```
+
+### 4. コンテナへ接続して Gazebo / YOLO を実行
+
+複数ターミナルから `./docker/run.sh shell` で同じコンテナへ接続できます。
+
+```bash
+# ターミナル 1: Gazebo シミュレータ
+./docker/run.sh shell
+source /ws/install/setup.bash
+ros2 launch bolt_picking_sim dobot_sim.launch.py
+
+# ターミナル 2: YOLO ボルト検出ノード（別ターミナルで実行）
+./docker/run.sh shell
+source /ws/install/setup.bash
+ros2 launch bolt_picking_vision bolt_detector.launch.py \
+  use_sim_time:=true \
+  save_detection_image:=true \
+  save_image_path:="/ws/outputs/bolt_detection_result.png"
+```
+
+### 5. コンテナの停止・クリーンアップ
+
+```bash
+./docker/run.sh down          # コンテナのみ停止（ビルドキャッシュ保持）
+./docker/run.sh down --clean  # ビルド用ボリュームも含めて削除
+```

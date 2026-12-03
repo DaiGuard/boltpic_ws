@@ -1,0 +1,36 @@
+services:
+  boltpic_humble:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile
+      args:
+        USER_UID: ${HOST_UID:-1000}
+        USER_GID: ${HOST_GID:-1000}
+    image: boltpic_ws:humble
+    container_name: boltpic_humble
+    network_mode: host
+    ipc: host
+    stdin_open: true
+    tty: true
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - QT_X11_NO_MITSHM=1
+      - XDG_RUNTIME_DIR=/tmp/runtime-ros
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      - LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-0}
+    volumes:
+      - ./src:/ws/src:rw
+      - ./outputs:/ws/outputs:rw
+      - boltpic_humble_build:/ws/build
+      - boltpic_humble_install:/ws/install
+      - boltpic_humble_log:/ws/log
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    devices:
+      - /dev/dri:/dev/dri
+    working_dir: /ws
+    command: sleep infinity
+
+volumes:
+  boltpic_humble_build:
+  boltpic_humble_install:
+  boltpic_humble_log:
