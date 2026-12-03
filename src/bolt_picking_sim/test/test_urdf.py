@@ -99,7 +99,7 @@ def test_xacro_expands_valid_urdf() -> None:
 
 
 def test_camera_aims_at_gripper_tip() -> None:
-    """カメラ筐体とセンサーが連動し、光軸が2指ハンド先端付近を向いていることを検証する."""
+    """カメラ筐体と D435 RGB センサー位置が連動し、光軸が2指ハンド先端方向を向くことを検証する."""
     root = _expand_xacro()
     joints = {joint.attrib['name']: joint for joint in root.findall('joint')}
 
@@ -116,22 +116,36 @@ def test_camera_aims_at_gripper_tip() -> None:
     cam_x_m, cam_y_m, cam_z_m = (float(v) for v in mount_origin.attrib['xyz'].split())
     _, cam_pitch_rad, _ = (float(v) for v in mount_origin.attrib['rpy'].split())
 
+    # RealSense D435 の RGB センサー位置（筐体中心から Y=+32.5mm, 前面ガラス奥 Z=+4.2mm）
+    sensor_origin = sensor_joint.find('origin')
+    assert sensor_origin is not None
+    off_x_m, off_y_m, off_z_m = (float(v) for v in sensor_origin.attrib['xyz'].split())
+    assert abs(off_x_m - 0.0) < 1e-6
+    assert abs(off_y_m - 0.0325) < 1e-6
+    assert abs(off_z_m - 0.0042) < 1e-6
+
     # 2指ハンド先端側 (-X) へ正のピッチ角で傾いていることを確認
     assert cam_pitch_rad > 0.0
 
-    # camera_link の +X 光軸は magician_link_4 基準で (-sin(pitch), 0, -cos(pitch))
+    # magician_link_4 基準の RGB カメラ光学原点と光軸方向 (-sin(pitch), 0, -cos(pitch))
+    cp = math.cos(cam_pitch_rad)
+    sp = math.sin(cam_pitch_rad)
+    rgb_x_m = cam_x_m + off_x_m * cp + off_z_m * sp
+    rgb_y_m = cam_y_m + off_y_m
+    rgb_z_m = cam_z_m - off_x_m * sp + off_z_m * cp
+    ray_dir_x = -sp
+    ray_dir_z = -cp
+
+    # 光軸が Z = gripper_tip_z_m 平面と交差する点が2指ハンド先端 X の 5mm 以内、
+    # かつ Y が D435 RGB オフセット (+32.5mm) と一致すること
     gripper_tip_x_m = 0.060
     gripper_tip_y_m = 0.0
     gripper_tip_z_m = -0.105
-    ray_dir_x = -math.sin(cam_pitch_rad)
-    ray_dir_z = -math.cos(cam_pitch_rad)
-
-    # 光軸が Z = gripper_tip_z_m 平面と交差する点が2指ハンド先端の 5mm 以内であること
-    distance_m = (gripper_tip_z_m - cam_z_m) / ray_dir_z
+    distance_m = (gripper_tip_z_m - rgb_z_m) / ray_dir_z
     assert distance_m > 0.0
-    hit_x_m = cam_x_m + distance_m * ray_dir_x
+    hit_x_m = rgb_x_m + distance_m * ray_dir_x
     assert abs(hit_x_m - gripper_tip_x_m) < 0.005
-    assert abs(cam_y_m - gripper_tip_y_m) < 0.005
+    assert abs(rgb_y_m - (gripper_tip_y_m + 0.0325)) < 1e-6
 
 
 def test_world_sdf_is_well_formed() -> None:

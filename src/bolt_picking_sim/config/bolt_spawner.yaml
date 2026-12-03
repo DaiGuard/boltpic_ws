@@ -18,7 +18,7 @@ bolt_spawner:
       center_y_m: 0.0
       base_z_m: 0.0
       inner_length_x_m: 0.100
-      inner_width_y_m: 0.190
+      inner_width_y_m: 0.160
       wall_thickness_m: 0.005
       wall_height_m: 0.018
       bottom_thickness_m: 0.002
@@ -31,6 +31,10 @@ bolt_spawner:
       mount_x_m: 0.108
       mount_y_m: 0.0
       mount_z_m: -0.015
+      # RealSense D435 筐体中心（前面ガラス中央）から RGB レンズ光学原点までのオフセット
+      color_offset_x_m: 0.0
+      color_offset_y_m: 0.0325
+      color_offset_z_m: 0.0042
       pitch_rad: 0.490
       width_px: 640
       height_px: 480

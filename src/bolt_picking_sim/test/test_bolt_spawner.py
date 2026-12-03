@@ -10,6 +10,7 @@ from bolt_picking_sim.bolt_spawner_utils import (
     BoltSpawnConfig,
     CameraFovConfig,
     check_obb_2d_overlap,
+    compute_camera_pose_and_axes,
     generate_bolt_case_sdf,
     generate_bolt_sdf,
     generate_random_bolts,
@@ -138,14 +139,24 @@ def test_generate_random_bolts_supports_all_m6_to_m10_sizes_and_seed_reproducibi
 
 
 def test_camera_projection_matches_gripper_tip_center() -> None:
-    """初期姿勢のオンハンドカメラ光軸が 2 指ハンド先端を画像中央へ投影することを検証する."""
+    """初期姿勢の D435 RGB カメラが 2 指ハンド先端をオフセット分右寄りかつ上下中央へ投影することを検証する."""
     camera_cfg = CameraFovConfig()
     # 初期姿勢の 2 指ハンド先端ワールド座標: (0.147 + 0.060, 0.0, 0.131305 + 0.135 - 0.105)
     gripper_tip_m = (0.207, 0.0, 0.161305)
     u_px, v_px, zc_m = project_world_point_to_image_px(gripper_tip_m, camera_cfg)
     assert zc_m > 0.05
-    assert abs(u_px - camera_cfg.width_px / 2.0) < 5.0
+    focal_px = (camera_cfg.width_px / 2.0) / math.tan(camera_cfg.horizontal_fov_rad / 2.0)
+    expected_u_px = camera_cfg.width_px / 2.0 + focal_px * (
+        camera_cfg.color_offset_y_m / zc_m
+    )
+    assert abs(u_px - expected_u_px) < 5.0
+    assert camera_cfg.width_px / 2.0 < u_px < camera_cfg.width_px
     assert abs(v_px - camera_cfg.height_px / 2.0) < 15.0
+
+    # ベース旋回角 joint_1 = +90 deg のとき、+Y 側の RGB オフセットがワールド -X 側へ回転すること
+    rotated_cfg = CameraFovConfig(robot_angles_deg=(90.0, 0.0, 0.0, 0.0))
+    cam_pos_m, _, _, _ = compute_camera_pose_and_axes(rotated_cfg)
+    assert cam_pos_m[0] == pytest.approx(-camera_cfg.color_offset_y_m, abs=1e-6)
 
 
 def test_generated_case_and_bolt_sdf_are_well_formed() -> None:

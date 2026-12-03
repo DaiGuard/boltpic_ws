@@ -75,6 +75,9 @@ class BoltSpawnerNode(Node):
             mount_x_m=float(self.get_parameter('camera.mount_x_m').value),
             mount_y_m=float(self.get_parameter('camera.mount_y_m').value),
             mount_z_m=float(self.get_parameter('camera.mount_z_m').value),
+            color_offset_x_m=float(self.get_parameter('camera.color_offset_x_m').value),
+            color_offset_y_m=float(self.get_parameter('camera.color_offset_y_m').value),
+            color_offset_z_m=float(self.get_parameter('camera.color_offset_z_m').value),
             pitch_rad=float(self.get_parameter('camera.pitch_rad').value),
             width_px=int(self.get_parameter('camera.width_px').value),
             height_px=int(self.get_parameter('camera.height_px').value),
@@ -146,7 +149,7 @@ class BoltSpawnerNode(Node):
         self.declare_parameter('case.center_y_m', 0.0)
         self.declare_parameter('case.base_z_m', 0.0)
         self.declare_parameter('case.inner_length_x_m', 0.100)
-        self.declare_parameter('case.inner_width_y_m', 0.190)
+        self.declare_parameter('case.inner_width_y_m', 0.160)
         self.declare_parameter('case.wall_thickness_m', 0.005)
         self.declare_parameter('case.wall_height_m', 0.018)
         self.declare_parameter('case.bottom_thickness_m', 0.002)
@@ -158,6 +161,9 @@ class BoltSpawnerNode(Node):
         self.declare_parameter('camera.mount_x_m', 0.108)
         self.declare_parameter('camera.mount_y_m', 0.0)
         self.declare_parameter('camera.mount_z_m', -0.015)
+        self.declare_parameter('camera.color_offset_x_m', 0.0)
+        self.declare_parameter('camera.color_offset_y_m', 0.0325)
+        self.declare_parameter('camera.color_offset_z_m', 0.0042)
         self.declare_parameter('camera.pitch_rad', 0.490)
         self.declare_parameter('camera.width_px', 640)
         self.declare_parameter('camera.height_px', 480)

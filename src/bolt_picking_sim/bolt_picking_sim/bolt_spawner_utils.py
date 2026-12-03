@@ -101,7 +101,7 @@ class BoltCaseConfig:
     center_y_m: float = 0.0
     base_z_m: float = 0.0
     inner_length_x_m: float = 0.100
-    inner_width_y_m: float = 0.190
+    inner_width_y_m: float = 0.160
     wall_thickness_m: float = 0.005
     wall_height_m: float = 0.018
     bottom_thickness_m: float = 0.002
@@ -132,6 +132,9 @@ class CameraFovConfig:
     mount_x_m: float = 0.108
     mount_y_m: float = 0.0
     mount_z_m: float = -0.015
+    color_offset_x_m: float = 0.0
+    color_offset_y_m: float = 0.0325
+    color_offset_z_m: float = 0.0042
     pitch_rad: float = 0.490
     width_px: int = 640
     height_px: int = 480
@@ -239,12 +242,36 @@ def compute_camera_pose_and_axes(
         - camera_cfg.forearm_length_m * math.sin(t3_rad)
     )
 
-    cam_x_m = link4_x_m + camera_cfg.mount_x_m * c1 - camera_cfg.mount_y_m * s1
-    cam_y_m = link4_y_m + camera_cfg.mount_x_m * s1 + camera_cfg.mount_y_m * c1
-    cam_z_m = link4_z_m + camera_cfg.mount_z_m
+    mount_x_m = link4_x_m + camera_cfg.mount_x_m * c1 - camera_cfg.mount_y_m * s1
+    mount_y_m = link4_y_m + camera_cfg.mount_x_m * s1 + camera_cfg.mount_y_m * c1
+    mount_z_m = link4_z_m + camera_cfg.mount_z_m
 
     cp = math.cos(camera_cfg.pitch_rad)
     sp = math.sin(camera_cfg.pitch_rad)
+
+    # camera_mount_link の基底ベクトル（+X: カメラ上, +Y: カメラ左, +Z: 筐体背面）
+    x_mount = (cp * c1, cp * s1, -sp)
+    y_mount = (-s1, c1, 0.0)
+    z_mount = (sp * c1, sp * s1, cp)
+
+    cam_x_m = (
+        mount_x_m
+        + camera_cfg.color_offset_x_m * x_mount[0]
+        + camera_cfg.color_offset_y_m * y_mount[0]
+        + camera_cfg.color_offset_z_m * z_mount[0]
+    )
+    cam_y_m = (
+        mount_y_m
+        + camera_cfg.color_offset_x_m * x_mount[1]
+        + camera_cfg.color_offset_y_m * y_mount[1]
+        + camera_cfg.color_offset_z_m * z_mount[1]
+    )
+    cam_z_m = (
+        mount_z_m
+        + camera_cfg.color_offset_x_m * x_mount[2]
+        + camera_cfg.color_offset_y_m * y_mount[2]
+        + camera_cfg.color_offset_z_m * z_mount[2]
+    )
 
     x_opt = (s1, -c1, 0.0)
     y_opt = (-cp * c1, -cp * s1, sp)
