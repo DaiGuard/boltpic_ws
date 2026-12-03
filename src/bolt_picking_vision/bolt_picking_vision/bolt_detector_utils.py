@@ -1,8 +1,8 @@
 """YOLO ボルト検出の純粋ロジック（後処理・描画・モデル読込、ROS 非依存）."""
 
 from collections.abc import Mapping, Sequence
-from contextlib import chdir
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Any
 
@@ -175,7 +175,9 @@ def load_yolo_model(
     model_name_lower = model_filename.lower()
 
     # Ultralytics の付随重み（mobileclip_blt.ts 等）も同じ models ディレクトリで解決させる
-    with chdir(model_dir):
+    original_dir = os.getcwd()
+    os.chdir(model_dir)
+    try:
         if 'yoloe' in model_name_lower:
             from ultralytics import YOLOE  # 遅延インポート（単体テスト高速化のため）
 
@@ -195,6 +197,8 @@ def load_yolo_model(
         from ultralytics import YOLO
 
         return YOLO(model_filename)
+    finally:
+        os.chdir(original_dir)
 
 
 def draw_detections(

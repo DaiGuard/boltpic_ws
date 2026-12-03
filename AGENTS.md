@@ -10,9 +10,11 @@
 
 ### 技術スタック・動作環境
 
-OS: Ubuntu 24.04
-ROS: Jazzy
-言語: Python
+OS: Ubuntu 22.04
+ROS: Humble
+言語: Python 3.10（システム Python）
+
+現行コードは Jazzy / Gazebo Harmonic 向けに作成されており、Humble / Gazebo Fortress での動作は未検証。対応状況は「既知の罠・注意点」を参照すること。
 
 ## 2. ディレクトリ構成
 ### 主要ディレクトリ・パッケージ
@@ -31,28 +33,30 @@ boltpic_ws/
 ### 編集対象外・自動生成ファイル
 
 - `build/`, `install/`, `log/` フォルダ内は操作を禁止する
-- `dobot_ws/` 外のファイル・フォルダへの変更（作成・編集・削除）が必要な場合は許可を求めること（参照のみ、`source /opt/ros/jazzy/setup.bash` 等の環境セットアップ、および変更を伴わない確認用コマンドの実行は許可不要）
+- `dobot_ws/` 外のファイル・フォルダへの変更（作成・編集・削除）が必要な場合は許可を求めること（参照のみ、`source /opt/ros/humble/setup.bash` 等の環境セットアップ、および変更を伴わない確認用コマンドの実行は許可不要）
 - Githubからクローンした既存パッケージを変更する場合は許可を求めること
 
 ## 3. 開発コマンド
 ### 必要パッケージのインストール
 
-> `.venv` は ROS 2 Jazzy の Python 環境（`cv_bridge` 等）と不一致を起こすため使用せず、システム Python（`/usr/bin/python3`）上で統一して導入する。
+> `.venv` は ROS 2 Humble の Python 環境（`cv_bridge` 等）と不一致を起こす可能性があるため使用せず、システム Python（`/usr/bin/python3`）を使用する。システムやユーザーディレクトリへのインストールは事前に許可を得ること。
 
 #### 1. ROS 2 / Gazebo / RealSense パッケージ（APT）
 ```bash
 sudo apt update
 sudo apt install -y \
+  python3-pip \
   python3-vcstool \
-  ros-jazzy-cv-bridge \
-  ros-jazzy-realsense2-camera \
-  ros-jazzy-realsense2-description \
-  ros-jazzy-ros-gz-bridge \
-  ros-jazzy-ros-gz-image \
-  ros-jazzy-ros-gz-sim \
-  ros-jazzy-vision-msgs \
-  ros-jazzy-xacro
+  python3-wheel \
+  ros-humble-cv-bridge \
+  ros-humble-realsense2-camera \
+  ros-humble-realsense2-description \
+  ros-humble-ros-gz \
+  ros-humble-vision-msgs \
+  ros-humble-xacro
 ```
+
+`ros-humble-ros-gz` はシミュレータと ROS の連携パッケージ群を含む。Humble 標準の Gazebo は Fortress であり、現行の Harmonic 向け設定がそのまま動作する保証はない。
 
 #### 2. 外部リポジトリの取得（初回クローン時）
 ```bash
@@ -60,32 +64,42 @@ vcs import src < dependencies.repos
 ```
 
 #### 3. YOLO 推論用 Python パッケージ（システム Python / `--user`）
-ROS 2 Jazzy 標準の `numpy==1.26.4` と `colcon test` 互換のシステム `setuptools`（68 系）を維持するため、以下の手順で導入する。
+以下は CPU 推論用の依存関係を導入する手順。`setuptools` の競合を避けるため、PyTorch と `colcon-core` の両方に対応する範囲を指定する。一環境で CLIP のインポートと Humble での YOLOE 検出画像の保存・配信を確認済み。Ubuntu 22.04 の標準 pip では `--break-system-packages` を使用しない。
 ```bash
-pip3 install --user --break-system-packages \
+/usr/bin/python3 -m pip install --user \
   --index-url https://download.pytorch.org/whl/cpu \
   --extra-index-url https://pypi.org/simple \
-  "numpy==1.26.4" "opencv-python-headless<4.12" torch torchvision ultralytics
+  "numpy==1.26.4" "opencv-python>=4.7,<4.12" \
+  "setuptools>=77.0.3,<80" "packaging>=22" \
+  torch torchvision ultralytics
 
 # Open-Vocabulary YOLO（YOLOE）のテキストプロンプト処理用依存
-pip3 install --user --break-system-packages --no-deps \
-  ftfy regex tqdm wcwidth git+https://github.com/ultralytics/CLIP.git
+/usr/bin/python3 -m pip install --user ftfy regex tqdm wcwidth
+/usr/bin/python3 -m pip install --user --no-build-isolation --no-deps \
+  "git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40"
 
-# torch の依存で新しい setuptools が入った場合は colcon test 互換のため削除しシステム版を使用
-pip3 uninstall -y --break-system-packages setuptools
+# CLIP が実際にインポートできることを確認する
+/usr/bin/python3 -c 'import clip; print(clip.__file__)'
 ```
 
 ### 環境セットアップ
 
+新しいターミナルで ROS 2 Humble を読み込む。ビルド前に同じワークスペースの overlay を読み込まないこと。
+
 ```bash
-source /opt/ros/jazzy/setup.bash
-source ./install/setup.bash
+source /opt/ros/humble/setup.bash
 ```
 
 ### ビルド
 
 ```bash
 colcon build --symlink-install
+```
+
+ビルド成功後、実行・テストするターミナルでワークスペースを読み込む。
+
+```bash
+source ./install/setup.bash
 ```
 
 ### テスト
@@ -98,6 +112,8 @@ colcon test-result --verbose
 `ament_flake8` および `ament_pep257` を単体テストに組み込んでいるため、上記の `colcon test` で同時に検証される。
 
 ### 実行・動作確認
+
+以下は起動コマンドの例。Humble 対応は未完了のため、動作確認前に「既知の罠・注意点」を確認すること。シミュレータと実機カメラは同じトピックを使用するため、画像源はどちらか一方を起動する。
 ```bash
 # 1. Gazebo シミュレータ（オンハンドカメラ付き Dobot + ボルト自動スポーン）
 ros2 launch bolt_picking_sim dobot_sim.launch.py
@@ -106,10 +122,11 @@ ros2 launch bolt_picking_sim dobot_sim.launch.py
 ros2 launch bolt_picking_vision realsense_camera.launch.py
 
 # 3. YOLO ボルト検出ノード起動（検出結果画像の保存オプション付き）
+# 実機カメラ使用時は use_sim_time:=false にする
 ros2 launch bolt_picking_vision bolt_detector.launch.py \
   use_sim_time:=true \
   save_detection_image:=true \
-  save_image_path:=/home/dai_guard/Workspaces/boltpic_ws/outputs/bolt_detection_result.png
+  save_image_path:="$PWD/outputs/bolt_detection_result.png"
 ```
 
 ## 4. コーディング規約・設計方針
@@ -119,7 +136,7 @@ ros2 launch bolt_picking_vision bolt_detector.launch.py \
 
 #### Python コーディングスタイル
 - **基本規格**: PEP 8 準拠（インデントはスペース4つ、1行の最大長は99文字 / ROS 2 標準）
-- **型ヒント**: 関数の引数・戻り値には Python 3.12 の記法（`list[float]`, `float | None` 等）で型ヒントを付与する
+- **型ヒント**: 関数の引数・戻り値には Python 3.10 の記法（`list[float]`, `float | None` 等）で型ヒントを付与する
 - **インポート順**: 標準ライブラリ → サードパーティ（`cv2`, `numpy`, `ultralytics` 等） → ROS 2（`rclpy`, `*_msgs`） → 自作モジュール
 - **コメント・Docstring**: 日本語で簡潔に記述する
 
@@ -195,7 +212,7 @@ ros2 launch bolt_picking_vision bolt_detector.launch.py \
 
 ### 変更時の基本手順
 1. **変更前確認**: 既存パッケージ（`src/magician_ros2/` 等）や `dobot_ws/` 外への変更（作成・編集・削除）が必要な場合は、着手前に必ず許可を得る（参照のみ、環境セットアップ、および変更を伴わない確認用コマンドの実行は許可不要）
-2. **環境セットアップ**: コマンド実行前に ROS 2 およびワークスペースの環境を読み込む（`3. 開発コマンド` を参照）
+2. **環境セットアップ**: ビルド前に ROS 2 Humble を読み込み、ビルド成功後にワークスペースを読み込む（`3. 開発コマンド` を参照）
 3. **パッケージ定義の更新**: ノード・Launch・設定ファイル・依存ライブラリを追加した場合は、`setup.py`（`entry_points` / `data_files`）と `package.xml` を忘れずに更新する
 4. **ビルドと再読み込み**:
    - 対象パッケージをビルドする（`colcon build --symlink-install --packages-select <pkg>`）
@@ -221,7 +238,7 @@ ros2 launch bolt_picking_vision bolt_detector.launch.py \
 ## 6. 禁止事項・注意事項
 ### 禁止操作・安全ルール
 - **許可不要で実行してよい操作**:
-  - `source /opt/ros/jazzy/setup.bash`（または `setup.sh`）などの環境セットアップコマンドの実行
+  - `source /opt/ros/humble/setup.bash`（または `setup.sh`）などの環境セットアップコマンドの実行
   - `dobot_ws/` 外のデータ・ファイルの参照（読み取りのみ）
   - ファイルやシステム状態に変更を加えない確認用コマンドの実行（例: `ls`, `find`, `grep`, `cat`, `which`, `git status` / `git diff` / `git log`, `ros2 topic` / `ros2 node` / `ros2 pkg` 等の参照系コマンド）。これらに都度許可を求めない
   - テスト実行・動作確認（テストラン）コマンドの実行（例: `colcon test`, `colcon test-result`, `pytest`, `ros2 launch`, `ros2 run`, `xacro`, Gazebo シミュレータでのテスト実行等）。これらに都度許可を求めない
@@ -231,9 +248,12 @@ ros2 launch bolt_picking_vision bolt_detector.launch.py \
   - GitHub からクローンした既存パッケージ（`src/magician_ros2/` 等）の変更
 
 ### 既知の罠・注意点
-- **`.venv` は使用しない**: ROS 2 Jazzy の `rclpy` / `cv_bridge` はシステム Python 3.12 および `numpy==1.26.4` 向けにビルドされているため、仮想環境や `numpy>=2` を混在させると ABI 不一致やインポートエラーが発生する。
-- **`setuptools` のバージョン競合**: `torch` インストール時に `~/.local` へ `setuptools>=72` が入ると、`colcon test` が `NO TESTS RAN`（exit code 5）で失敗する。`pip3 uninstall -y --break-system-packages setuptools` で Ubuntu 標準版（68 系）へ戻すこと。
-- **カメラトピックの統一**: Gazebo（`bolt_picking_sim`）と実機 RealSense D435（`bolt_picking_vision`）はどちらも `/camera/color/image_raw` および `/camera/color/camera_info`（`640x480` / `30fps` / `rgb8`）に統一している。
+- **Humble / Gazebo Fortress の互換性**: 現行のワールド、ブリッジ、Launch は Gazebo Harmonic 向け。Humble 標準の Fortress ではプラグイン名、メッセージ型、リソースパス等の対応と動作確認が必要。
+- **YOLOE の依存関係**: CLIP を通常のビルド分離で導入した際に `UNKNOWN-0.0.0` となり、`clip` をインポートできなかった例がある。上記の `--no-build-isolation` による導入と Humble での検出画像の保存・配信は一環境で確認済みだが、他の環境や実機での動作は別途検証が必要。
+- **`.venv` は使用しない**: `rclpy` / `cv_bridge` と Python・NumPy の組み合わせによって ABI 不一致やインポートエラーが発生する。NumPy 2 系への更新は避け、依存導入後に動作を確認すること。
+- **`setuptools` のバージョン競合**: pip で `~/.local` に導入された `setuptools` がシステム版より優先され、`colcon test` が失敗することがある。バージョンと導入元を確認し、ユーザー環境の変更前に許可を得ること。
+- **OpenCV の重複**: `opencv-python` と `opencv-python-headless` は同じ `cv2` ファイルを共有するため、両方導入済みの場合は安易に片方を削除せず、環境の変更前に影響を確認すること。
+- **カメラトピックの統一**: Gazebo（`bolt_picking_sim`）と実機 RealSense D435（`bolt_picking_vision`）は、設定上どちらも `/camera/color/image_raw` および `/camera/color/camera_info`（`640x480` / `30fps` / `rgb8`）を使用する。Humble での実際の配信は要確認。
 - **YOLO 重みファイルの配置と自動取得**: [yolo_params.yaml](src/bolt_picking_vision/config/yolo_params.yaml) では `package://bolt_picking_vision/models/yoloe-11s-seg.pt` 形式で参照しており、読み込み時のみ同 `models/` ディレクトリで `mobileclip_blt.ts` も含めて解決されるため、起動時の `cd` は不要。なお `*.pt` / `*.ts` は `.gitignore` 対象のため、新規環境では初回起動時に自動ダウンロードされる。
 
 ## 7. 関連ドキュメント・参照先

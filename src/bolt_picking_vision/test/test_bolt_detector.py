@@ -1,10 +1,13 @@
 """YOLO ボルト検出ロジックおよびパラメータ YAML の単体テスト."""
 
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 
 from bolt_picking_vision.bolt_detector_utils import (
     BoltDetection,
     draw_detections,
+    load_yolo_model,
     normalize_string_list,
     parse_yolo_boxes,
     resolve_model_path,
@@ -12,6 +15,7 @@ from bolt_picking_vision.bolt_detector_utils import (
 )
 import cv2
 import numpy as np
+import pytest
 import yaml
 
 
@@ -112,6 +116,31 @@ def test_resolve_model_path_supports_package_uri() -> None:
 
     plain = resolve_model_path('/tmp/custom_model.pt')
     assert plain == Path('/tmp/custom_model.pt')
+
+
+@pytest.mark.parametrize('fail', [False, True])
+def test_load_yolo_model_restores_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail: bool,
+) -> None:
+    """モデル読み込みの成功・失敗時に作業ディレクトリを復元する."""
+    original_dir = Path.cwd()
+    model_dir = tmp_path / 'models'
+    model = object()
+
+    def fake_yolo(filename: str) -> object:
+        assert Path.cwd() == model_dir
+        assert filename == 'custom.pt'
+        if fail:
+            raise RuntimeError('model load failed')
+        return model
+
+    monkeypatch.setitem(sys.modules, 'ultralytics', SimpleNamespace(YOLO=fake_yolo))
+    if fail:
+        with pytest.raises(RuntimeError, match='model load failed'):
+            load_yolo_model(str(model_dir / 'custom.pt'))
+    else:
+        assert load_yolo_model(str(model_dir / 'custom.pt')) is model
+    assert Path.cwd() == original_dir
 
 
 def test_yolo_params_yaml_structure() -> None:
