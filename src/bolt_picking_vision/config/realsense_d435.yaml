@@ -1,0 +1,21 @@
+# RealSense D435 用カメラ設定（realsense2_camera の rs_launch.py config_file 形式）
+# Gazebo シミュレータ（640x480 / 30fps / RGB8）と出力仕様を統一する
+
+enable_color: true
+rgb_camera.color_profile: '640x480x30'
+rgb_camera.color_format: 'RGB8'
+rgb_camera.enable_auto_exposure: true
+
+# ワーク高さ固定・RGB 画像のみ使用する方針のため Depth・IR・IMU は無効化
+enable_depth: false
+enable_infra1: false
+enable_infra2: false
+enable_gyro: false
+enable_accel: false
+enable_sync: false
+pointcloud.enable: false
+align_depth.enable: false
+
+# 静的 TF のみ配信
+publish_tf: true
+tf_publish_rate: 0.0

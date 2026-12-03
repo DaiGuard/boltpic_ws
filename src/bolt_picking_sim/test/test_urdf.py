@@ -88,12 +88,14 @@ def test_xacro_expands_valid_urdf() -> None:
             upper = float(limit_elem.attrib['upper'])
             assert lower <= upper, f'{joint.attrib["name"]} の limit が不正: {lower} > {upper}'
 
-    # オンハンドカメラセンサー定義が存在することを確認
+    # オンハンドカメラセンサー定義が存在することを確認（RealSense D435 とトピック名を統一）
     sensors = root.findall(".//gazebo[@reference='camera_link']/sensor[@type='camera']")
     assert len(sensors) == 1
     assert sensors[0].attrib.get('name') == 'onhand_camera'
     topic_elem = sensors[0].find('topic')
-    assert topic_elem is not None and topic_elem.text == '/camera/image_raw'
+    assert topic_elem is not None and topic_elem.text == '/camera/color/image_raw'
+    info_topic_elem = sensors[0].find('./camera/camera_info_topic')
+    assert info_topic_elem is not None and info_topic_elem.text == '/camera/color/camera_info'
 
 
 def test_camera_aims_at_gripper_tip() -> None:
