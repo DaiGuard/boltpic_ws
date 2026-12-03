@@ -153,7 +153,7 @@ class BoltPickerNode(Node):
         self.declare_parameter('capture.target_pose', [0.0, 25.0, -5.0, 0.0])
 
         self.declare_parameter('pick.use_fixed_pick_z', True)
-        self.declare_parameter('pick.fixed_pick_z_m', 0.006)
+        self.declare_parameter('pick.fixed_pick_z_m', 0.004)
         self.declare_parameter('pick.approach_offset_z_m', 0.060)
         self.declare_parameter('pick.r_deg', 0.0)
 

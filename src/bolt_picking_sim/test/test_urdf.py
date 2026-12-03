@@ -148,6 +148,77 @@ def test_camera_aims_at_gripper_tip() -> None:
     assert abs(rgb_y_m - (gripper_tip_y_m + 0.0325)) < 1e-6
 
 
+def test_gripper_jaw_collisions_and_physics_support_bolt_grasping() -> None:
+    """2指グリッパ爪のコリジョン先端位置・閉時ギャップ・摩擦・PID がボルト把持可能であることを検証する."""
+    root = _expand_xacro()
+
+    def _tip_bounds_m(
+        joint_name: str,
+        tip_link_name: str,
+    ) -> tuple[float, float, float, float]:
+        joint = root.find(f"./joint[@name='{joint_name}']")
+        link = root.find(f"./link[@name='{tip_link_name}']")
+        assert joint is not None and link is not None
+        j_origin = joint.find('origin')
+        c_origin = link.find('./collision/origin')
+        box = link.find('./collision/geometry/box')
+        assert j_origin is not None and c_origin is not None and box is not None
+        _, jy_m, jz_m = (float(v) for v in j_origin.attrib['xyz'].split())
+        _, cy_m, cz_m = (float(v) for v in c_origin.attrib['xyz'].split())
+        _, sy_m, sz_m = (float(v) for v in box.attrib['size'].split())
+        y_center_m = jy_m + cy_m
+        z_center_m = jz_m + cz_m
+        return (
+            y_center_m - sy_m / 2.0,
+            y_center_m + sy_m / 2.0,
+            z_center_m - sz_m / 2.0,
+            z_center_m + sz_m / 2.0,
+        )
+
+    left_y_min_m, _, left_z_min_m, _ = _tip_bounds_m(
+        'magician_joint_gripper_jaw_left_tip',
+        'magician_link_gripper_jaw_left_tip',
+    )
+    _, right_y_max_m, right_z_min_m, _ = _tip_bounds_m(
+        'magician_joint_gripper_jaw_right_tip',
+        'magician_link_gripper_jaw_right_tip',
+    )
+
+    # 先端コリジョン下端がツールオフセット (-0.105m) に一致していること
+    assert abs(left_z_min_m - (-0.105)) < 1e-6
+    assert abs(right_z_min_m - (-0.105)) < 1e-6
+
+    # 完全閉 (q=0) で自己干渉せず、最小 M6 軸径 (6mm) 未満のギャップで挟み込めること
+    closed_gap_m = left_y_min_m - right_y_max_m
+    assert 0.0 < closed_gap_m < 0.006
+
+    # 左右爪および先端パッドに高摩擦・ねじり摩擦の Gazebo 表面設定が付与されていること
+    for link_name in (
+        'magician_link_gripper_jaw_left',
+        'magician_link_gripper_jaw_left_tip',
+        'magician_link_gripper_jaw_right',
+        'magician_link_gripper_jaw_right_tip',
+    ):
+        gz_elem = root.find(f"./gazebo[@reference='{link_name}']")
+        assert gz_elem is not None
+        assert float(gz_elem.findtext('mu1') or '0') >= 1.0
+        assert float(gz_elem.findtext('mu2') or '0') >= 1.0
+        torsional_coeff = float(
+            gz_elem.findtext('./collision/surface/friction/torsional/coefficient') or '0'
+        )
+        assert torsional_coeff >= 1.0
+
+    # グリッパ PID コントローラにボルト質量を支える十分な P ゲインが設定されていること
+    for joint_name in ('magician_joint_prismatic_l', 'magician_joint_prismatic_r'):
+        matched = [
+            plugin
+            for plugin in root.findall('.//gazebo/plugin')
+            if plugin.findtext('joint_name') == joint_name
+        ]
+        assert len(matched) == 1
+        assert float(matched[0].findtext('p_gain') or '0') >= 500.0
+
+
 def test_world_sdf_is_well_formed() -> None:
     """ワールド SDF ファイルが有効な XML であり、カメラ用 Sensors システムを含むことを検証する."""
     tree = ET.parse(WORLD_PATH)

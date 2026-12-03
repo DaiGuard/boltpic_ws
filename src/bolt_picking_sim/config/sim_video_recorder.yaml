@@ -1,0 +1,44 @@
+# Gazebo 俯瞰カメラ 30 秒動画録画ノード設定
+sim_video_recorder:
+  ros__parameters:
+    world_name: "bolt_picking_world"
+    spawn_camera: true
+    cleanup_camera_on_exit: true
+    wait_for_sim_timeout_s: 20.0
+    spawn_cmd_timeout_s: 15.0
+    spawn_retry_count: 3
+    spawn_retry_interval_s: 1.0
+
+    camera:
+      model_name: "sim_overview_camera"
+      topic: "/sim/overview_camera/image_raw"
+      # gz_sim_gui.config と同一の初期カメラ視点 [m, rad]
+      pose_x_m: 0.60
+      pose_y_m: -0.42
+      pose_z_m: 0.42
+      pose_roll_rad: 0.0
+      pose_pitch_rad: 0.426
+      pose_yaw_rad: 2.453
+      width_px: 960
+      height_px: 720
+      fps: 30.0
+      horizontal_fov_rad: 1.0472
+      near_clip_m: 0.05
+      far_clip_m: 10.0
+
+    recording:
+      output_path: "outputs/gazebo_bolt_picking_30s.mp4"
+      duration_s: 30.0
+      # "picker_start": /bolt_picker/status の稼働遷移から録画開始
+      # "immediate": 最初のカメラフレーム受信から即座に録画開始
+      trigger_mode: "picker_start"
+      # "sim_time": シミュレーション時刻 (/clock 相当のフレーム時刻) で 30 秒計測
+      # "wall_time": 実時間で 30 秒計測
+      duration_mode: "sim_time"
+      # "auto": ffmpeg が利用可能なら libx264 MP4、未導入時は OpenCV VideoWriter へフォールバック
+      encoder: "auto"
+      first_frame_timeout_s: 30.0
+      trigger_timeout_s: 120.0
+
+    picker:
+      status_topic: "/bolt_picker/status"

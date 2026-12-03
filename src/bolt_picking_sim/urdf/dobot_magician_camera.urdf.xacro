@@ -288,9 +288,9 @@
     <dynamics damping="0.2" friction="0.05"/>
   </joint>
 
-  <!-- 2指グリッパ左爪 -->
+  <!-- 2指グリッパ左爪（上部ボディ + 固定ジョイント先端パッドで SDF の表面摩擦設定を確実に反映） -->
   <link name="${prefix}_link_gripper_jaw_left">
-    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 0.01 -0.06"/>
+    <xacro:box_inertial mass_kg="0.015" x_m="0.012" y_m="0.008" z_m="0.035" origin_xyz="0 0.010 -0.0675"/>
     <visual>
       <origin xyz="${gripper_visual_x_m} -0.0009 ${gripper_visual_z_m}" rpy="0 0 0"/>
       <geometry>
@@ -298,12 +298,28 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 0.01 -0.06" rpy="0 0 0"/>
+      <origin xyz="0 0.010 -0.0675" rpy="0 0 0"/>
       <geometry>
-        <box size="0.012 0.008 0.045"/>
+        <box size="0.012 0.008 0.035"/>
       </geometry>
     </collision>
   </link>
+
+  <link name="${prefix}_link_gripper_jaw_left_tip">
+    <xacro:box_inertial mass_kg="0.005" x_m="0.008" y_m="0.004" z_m="0.020"/>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.008 0.004 0.020"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_gripper_jaw_left_tip" type="fixed">
+    <parent link="${prefix}_link_gripper_jaw_left"/>
+    <child link="${prefix}_link_gripper_jaw_left_tip"/>
+    <origin xyz="0 0.0025 -0.095" rpy="0 0 0"/>
+  </joint>
 
   <joint name="${prefix}_joint_prismatic_l" type="prismatic">
     <parent link="${prefix}_link_gripper_core"/>
@@ -314,9 +330,9 @@
     <dynamics damping="0.2" friction="0.05"/>
   </joint>
 
-  <!-- 2指グリッパ右爪 -->
+  <!-- 2指グリッパ右爪（上部ボディ + 固定ジョイント先端パッドで SDF の表面摩擦設定を確実に反映） -->
   <link name="${prefix}_link_gripper_jaw_right">
-    <xacro:box_inertial mass_kg="0.02" x_m="0.015" y_m="0.01" z_m="0.045" origin_xyz="0 -0.01 -0.06"/>
+    <xacro:box_inertial mass_kg="0.015" x_m="0.012" y_m="0.008" z_m="0.035" origin_xyz="0 -0.010 -0.0675"/>
     <visual>
       <origin xyz="${gripper_visual_x_m} 0.0009 ${gripper_visual_z_m}" rpy="0 0 0"/>
       <geometry>
@@ -324,12 +340,28 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 -0.01 -0.06" rpy="0 0 0"/>
+      <origin xyz="0 -0.010 -0.0675" rpy="0 0 0"/>
       <geometry>
-        <box size="0.012 0.008 0.045"/>
+        <box size="0.012 0.008 0.035"/>
       </geometry>
     </collision>
   </link>
+
+  <link name="${prefix}_link_gripper_jaw_right_tip">
+    <xacro:box_inertial mass_kg="0.005" x_m="0.008" y_m="0.004" z_m="0.020"/>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.008 0.004 0.020"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="${prefix}_joint_gripper_jaw_right_tip" type="fixed">
+    <parent link="${prefix}_link_gripper_jaw_right"/>
+    <child link="${prefix}_link_gripper_jaw_right_tip"/>
+    <origin xyz="0 -0.0025 -0.095" rpy="0 0 0"/>
+  </joint>
 
   <joint name="${prefix}_joint_prismatic_r" type="prismatic">
     <parent link="${prefix}_link_gripper_core"/>
@@ -447,6 +479,84 @@
     </visual>
   </gazebo>
 
+  <!-- 2指グリッパ左右爪の接触摩擦設定（金属ボルト把持時の滑落・ねじり滑り防止） -->
+  <gazebo reference="${prefix}_link_gripper_jaw_left">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>100.0</kd>
+    <minDepth>0.0005</minDepth>
+    <maxVel>0.1</maxVel>
+    <collision>
+      <surface>
+        <friction>
+          <torsional>
+            <coefficient>1.5</coefficient>
+            <use_patch_radius>true</use_patch_radius>
+            <patch_radius>0.005</patch_radius>
+          </torsional>
+        </friction>
+      </surface>
+    </collision>
+  </gazebo>
+  <gazebo reference="${prefix}_link_gripper_jaw_left_tip">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>100.0</kd>
+    <minDepth>0.0005</minDepth>
+    <maxVel>0.1</maxVel>
+    <collision>
+      <surface>
+        <friction>
+          <torsional>
+            <coefficient>1.5</coefficient>
+            <use_patch_radius>true</use_patch_radius>
+            <patch_radius>0.005</patch_radius>
+          </torsional>
+        </friction>
+      </surface>
+    </collision>
+  </gazebo>
+  <gazebo reference="${prefix}_link_gripper_jaw_right">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>100.0</kd>
+    <minDepth>0.0005</minDepth>
+    <maxVel>0.1</maxVel>
+    <collision>
+      <surface>
+        <friction>
+          <torsional>
+            <coefficient>1.5</coefficient>
+            <use_patch_radius>true</use_patch_radius>
+            <patch_radius>0.005</patch_radius>
+          </torsional>
+        </friction>
+      </surface>
+    </collision>
+  </gazebo>
+  <gazebo reference="${prefix}_link_gripper_jaw_right_tip">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>100.0</kd>
+    <minDepth>0.0005</minDepth>
+    <maxVel>0.1</maxVel>
+    <collision>
+      <surface>
+        <friction>
+          <torsional>
+            <coefficient>1.5</coefficient>
+            <use_patch_radius>true</use_patch_radius>
+            <patch_radius>0.005</patch_radius>
+          </torsional>
+        </friction>
+      </surface>
+    </collision>
+  </gazebo>
+
   <!-- Gazebo オンハンドカメラセンサー定義 -->
   <gazebo reference="camera_link">
     <sensor name="onhand_camera" type="camera">
@@ -496,7 +606,7 @@
   <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_1" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" initial_pos="${-25.0 / 180.0 * J_PI}" use_velocity_commands="true"/>
   <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_2" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" initial_pos="${30.0 / 180.0 * J_PI}" use_velocity_commands="true"/>
   <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_4" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" use_velocity_commands="true"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_l" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_r" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_l" p_gain="800.0" i_gain="20.0" d_gain="8.0" cmd_limit="20.0"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_r" p_gain="800.0" i_gain="20.0" d_gain="8.0" cmd_limit="20.0"/>
 
 </robot>

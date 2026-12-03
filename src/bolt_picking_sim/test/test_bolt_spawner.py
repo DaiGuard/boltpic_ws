@@ -217,6 +217,17 @@ def test_generated_case_and_bolt_sdf_are_well_formed() -> None:
         'shaft_collision',
     } == bolt_col_names
 
+    # 頭部・軸部の全コリジョンに把持安定用のねじり摩擦設定が含まれること
+    for col_elem in bolt_link.findall('collision'):
+        torsional_coeff = float(
+            col_elem.findtext('./surface/friction/torsional/coefficient') or '0'
+        )
+        patch_radius = float(
+            col_elem.findtext('./surface/friction/torsional/patch_radius') or '0'
+        )
+        assert torsional_coeff > 0.0
+        assert patch_radius > 0.0
+
 
 def test_stainless_and_cast_iron_bolt_sdf_materials() -> None:
     """ステンレスと鋳鉄のボルトで色・PBR 金属反射・密度が正しく差別化されることを検証する."""

@@ -592,6 +592,18 @@ def _set_material_element(
         ET.SubElement(metal, 'roughness').text = f'{roughness:.3f}'
 
 
+def _add_torsional_friction(
+    friction_elem: ET.Element,
+    coefficient: float,
+    patch_radius_m: float,
+) -> None:
+    """SDF friction 要素にねじり摩擦（torsional）設定を追加する."""
+    torsional = ET.SubElement(friction_elem, 'torsional')
+    ET.SubElement(torsional, 'coefficient').text = f'{coefficient:.3f}'
+    ET.SubElement(torsional, 'use_patch_radius').text = 'true'
+    ET.SubElement(torsional, 'patch_radius').text = f'{patch_radius_m:.4f}'
+
+
 def _add_box_visual_and_collision(
     link_elem: ET.Element,
     part_name: str,
@@ -603,6 +615,8 @@ def _add_box_visual_and_collision(
     specular_rgba: tuple[float, float, float, float] = (0.15, 0.15, 0.15, 1.0),
     metalness: float | None = None,
     roughness: float | None = None,
+    torsional_coeff: float | None = None,
+    torsional_patch_radius_m: float = 0.005,
 ) -> None:
     """SDF リンク要素に直方体の collision と visual を追加する."""
     pose_str = ' '.join(f'{v:.6f}' for v in pose_xyz_rpy)
@@ -618,6 +632,8 @@ def _add_box_visual_and_collision(
     ode = ET.SubElement(friction, 'ode')
     ET.SubElement(ode, 'mu').text = f'{mu:.3f}'
     ET.SubElement(ode, 'mu2').text = f'{mu:.3f}'
+    if torsional_coeff is not None and torsional_coeff > 0.0:
+        _add_torsional_friction(friction, torsional_coeff, torsional_patch_radius_m)
 
     visual = ET.SubElement(link_elem, 'visual', {'name': f'{part_name}_visual'})
     ET.SubElement(visual, 'pose').text = pose_str
@@ -815,6 +831,8 @@ def generate_bolt_sdf(
             specular_rgba=mat_spec.specular_rgba,
             metalness=mat_spec.metalness,
             roughness=mat_spec.roughness,
+            torsional_coeff=1.0,
+            torsional_patch_radius_m=0.005,
         )
 
     # 円柱軸部: Z 軸円柱を Y 軸まわりに +90 deg 回転して +X 方向へ配置
@@ -830,6 +848,7 @@ def generate_bolt_sdf(
     ode = ET.SubElement(friction, 'ode')
     ET.SubElement(ode, 'mu').text = '0.900'
     ET.SubElement(ode, 'mu2').text = '0.900'
+    _add_torsional_friction(friction, coefficient=1.0, patch_radius_m=0.005)
 
     shaft_vis = ET.SubElement(link, 'visual', {'name': 'shaft_visual'})
     ET.SubElement(shaft_vis, 'pose').text = shaft_pose

@@ -68,9 +68,10 @@ bolt_picker:
       target_pose: [0.0, 25.0, -5.0, 0.0]
 
     # ピッキング高さ・アプローチ設定（magician_root_link 基準 [m, deg]）
+    # ケース底面 (2mm) 上の M6〜M10 軸中心 (7〜10mm) を確実に包み込むため爪先端を 4mm に設定
     pick:
       use_fixed_pick_z: true
-      fixed_pick_z_m: 0.006
+      fixed_pick_z_m: 0.004
       approach_offset_z_m: 0.060
       r_deg: 0.0
 

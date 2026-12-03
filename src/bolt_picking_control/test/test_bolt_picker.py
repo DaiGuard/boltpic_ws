@@ -272,6 +272,9 @@ def test_bolt_picker_params_yaml_is_valid_and_reachable() -> None:
     assert err == 'OK'
     assert capture_step is not None
 
+    # ボルトケース底面 (2mm) 上の M6〜M10 を確実に把持できる固定高さ (4mm) が設定されていること
+    assert cfg.fixed_pick_z_m == pytest.approx(0.004, abs=1e-6)
+
     # ボルトケース中心 (0.230, 0.0325) および内寸四隅で全ステップ生成可能であること
     for x_m, y_m in (
         (0.230, 0.0325),

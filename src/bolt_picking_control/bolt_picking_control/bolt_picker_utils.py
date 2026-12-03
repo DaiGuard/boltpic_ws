@@ -69,7 +69,7 @@ class PickAndPlaceConfig:
     capture_motion_type: int = MOTION_TYPE_MOVJ_ANGLE
     capture_target: tuple[float, float, float, float] = (0.0, 25.0, -5.0, 0.0)
     use_fixed_pick_z: bool = True
-    fixed_pick_z_m: float = 0.006
+    fixed_pick_z_m: float = 0.004
     pick_approach_offset_z_m: float = 0.060
     pick_r_deg: float = 0.0
     place_x_root_m: float = 0.120
