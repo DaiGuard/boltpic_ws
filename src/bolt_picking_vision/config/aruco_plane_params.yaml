@@ -1,0 +1,65 @@
+# 3 個の ArUco マーカによる 3 点平面推定・ボルト 3D 座標変換ノード用パラメータ設定
+bolt_pose_estimator:
+  ros__parameters:
+    # 入力・出力トピック（Gazebo・実機 RealSense で統一）
+    input_image_topic: "/camera/color/image_raw"
+    camera_info_topic: "/camera/color/camera_info"
+    detections_topic: "/bolt_detector/detections"
+    bolt_poses_topic: "/bolt_pose_estimator/bolt_poses"
+    debug_image_topic: "/bolt_pose_estimator/debug_image"
+    publish_debug_image: true
+
+    # ArUco マーカ検出・個別 PnP 設定（箱の外側に別体配置・マーカ間隔未知）
+    aruco:
+      dictionary: "DICT_4X4_50"
+      # 3 点平面を構成する対象マーカ ID（3 個）
+      target_marker_ids: [0, 1, 2]
+      # マーカ黒枠 1 辺の実寸法 [m]（25mm）
+      marker_size_m: 0.025
+      use_subpix_refinement: true
+      max_reprojection_error_px: 3.0
+      # 静止撮影時の 3D 位置中央値フィルタ幅（1 で即時計算）
+      smoothing_window_size: 5
+
+    # 3 点平面の品質検証・高さオフセット補正（斜めカメラ視差対策）
+    plane:
+      min_triangle_area_m2: 0.0005
+      max_normal_angle_deg: 25.0
+      # マーカ面 (z=0) からボルト中心高さまでの法線方向オフセット [m]
+      # （ケース底板厚 2mm + ボルト中心高さ約 4mm = 6mm）
+      plane_height_offset_m: 0.006
+      min_depth_m: 0.05
+      max_depth_m: 1.50
+      max_age_s: 1.0
+      # TF 変換後の Z 座標異常監視（0.0 で無効）
+      expected_surface_z_m: 0.006
+      max_z_deviation_m: 0.030
+
+    # TF2 変換設定（ルート1: camera_optical_frame -> ロボットベース座標系）
+    tf:
+      target_frame: "magician_root_link"
+      # 空文字の場合は CameraInfo / Image の header.frame_id を使用
+      source_frame_override: ""
+      lookup_timeout_s: 0.2
+      # YOLO 推論遅延を吸収するため最新 TF を使用（撮影時アーム静止前提）
+      use_latest_transform: true
+
+    # ピッキング高さ設定（AGENTS.md 方針: Z は固定値パラメータ管理）
+    pick:
+      use_fixed_pick_z: true
+      fixed_pick_z_m: 0.006
+
+    # Dobot Magician 可動範囲安全チェック（XY 平面）
+    workspace:
+      enable_check: true
+      min_radius_m: 0.080
+      max_radius_m: 0.320
+      min_yaw_deg: -125.0
+      max_yaw_deg: 125.0
+
+    # デバッグ画像保存設定
+    output:
+      save_debug_image: false
+      save_image_path: ""
+      save_only_once: true
+      save_only_when_detected: true

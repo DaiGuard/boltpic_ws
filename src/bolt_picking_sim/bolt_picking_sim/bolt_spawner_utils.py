@@ -5,6 +5,8 @@ import math
 import random
 import xml.etree.ElementTree as ET
 
+import cv2
+
 
 @dataclass(frozen=True)
 class BoltSizeSpecMm:
@@ -97,11 +99,11 @@ class BoltCaseConfig:
     """ボルトの転がり防止用ケースの寸法・配置パラメータ [m]."""
 
     model_name: str = 'bolt_case'
-    center_x_m: float = 0.170
-    center_y_m: float = 0.0
+    center_x_m: float = 0.175
+    center_y_m: float = 0.0325
     base_z_m: float = 0.0
-    inner_length_x_m: float = 0.100
-    inner_width_y_m: float = 0.160
+    inner_length_x_m: float = 0.090
+    inner_width_y_m: float = 0.140
     wall_thickness_m: float = 0.005
     wall_height_m: float = 0.018
     bottom_thickness_m: float = 0.002
@@ -843,6 +845,164 @@ def generate_bolt_sdf(
         metalness=mat_spec.metalness,
         roughness=mat_spec.roughness,
     )
+
+    ET.indent(sdf, space='  ')
+    return '<?xml version="1.0"?>\n' + ET.tostring(sdf, encoding='unicode') + '\n'
+
+
+ARUCO_DICT_MAP: dict[str, int] = {
+    'DICT_4X4_50': cv2.aruco.DICT_4X4_50,
+    'DICT_4X4_100': cv2.aruco.DICT_4X4_100,
+    'DICT_4X4_250': cv2.aruco.DICT_4X4_250,
+    'DICT_5X5_50': cv2.aruco.DICT_5X5_50,
+    'DICT_5X5_100': cv2.aruco.DICT_5X5_100,
+    'DICT_6X6_50': cv2.aruco.DICT_6X6_50,
+    'DICT_6X6_100': cv2.aruco.DICT_6X6_100,
+    'DICT_ARUCO_ORIGINAL': cv2.aruco.DICT_ARUCO_ORIGINAL,
+}
+
+
+@dataclass(frozen=True)
+class ArucoMarkerSpec:
+    """作業面上に別体配置する ArUco マーカプレートの仕様とワールド座標ポーズ."""
+
+    model_name: str
+    marker_id: int
+    x_m: float
+    y_m: float
+    z_m: float = 0.0
+    yaw_rad: float = 0.0
+    dict_name: str = 'DICT_4X4_50'
+    marker_size_m: float = 0.025
+    quiet_zone_m: float = 0.003
+    plate_thickness_m: float = 0.001
+
+    @property
+    def plate_size_m(self) -> float:
+        """白余白を含むマーカプレート外寸 [m] を返す."""
+        return self.marker_size_m + 2.0 * max(0.0, self.quiet_zone_m)
+
+    @property
+    def surface_z_m(self) -> float:
+        """マーカ印刷面の高さ Z [m] を返す."""
+        return self.z_m + max(0.0, self.plate_thickness_m)
+
+    def to_dict(self) -> dict[str, float | int | str]:
+        """ログ・トピック配信用の辞書へ変換する."""
+        return {
+            'model_name': self.model_name,
+            'marker_id': self.marker_id,
+            'dict_name': self.dict_name,
+            'marker_size_m': round(self.marker_size_m, 5),
+            'x_m': round(self.x_m, 5),
+            'y_m': round(self.y_m, 5),
+            'z_m': round(self.z_m, 5),
+            'surface_z_m': round(self.surface_z_m, 5),
+            'yaw_rad': round(self.yaw_rad, 5),
+        }
+
+
+def generate_aruco_marker_grid(
+    dict_name: str,
+    marker_id: int,
+) -> list[list[int]]:
+    """指定 ArUco 辞書・ID の 2 値セルグリッド（0: 黒, 1: 白）を返す."""
+    key = dict_name.strip().upper()
+    if key not in ARUCO_DICT_MAP:
+        supported = ', '.join(sorted(ARUCO_DICT_MAP.keys()))
+        raise ValueError(f'未対応の ArUco 辞書名です: {dict_name}（対応: {supported}）')
+    aruco_dict = cv2.aruco.getPredefinedDictionary(ARUCO_DICT_MAP[key])
+    grid_n = int(aruco_dict.markerSize) + 2
+    img = cv2.aruco.generateImageMarker(aruco_dict, int(marker_id), grid_n)
+    return [[1 if int(img[r, c]) > 127 else 0 for c in range(grid_n)] for r in range(grid_n)]
+
+
+def is_aruco_marker_in_camera_fov(
+    marker: ArucoMarkerSpec,
+    camera_cfg: CameraFovConfig,
+    margin_px: float | None = None,
+) -> bool:
+    """マーカプレート四隅（ArUco マーカ）がすべてカメラ画角内に収まるか判定する."""
+    half_m = marker.plate_size_m / 2.0
+    cos_y = math.cos(marker.yaw_rad)
+    sin_y = math.sin(marker.yaw_rad)
+    z_m = marker.surface_z_m
+    for lx_m in (-half_m, half_m):
+        for ly_m in (-half_m, half_m):
+            wx_m = marker.x_m + lx_m * cos_y - ly_m * sin_y
+            wy_m = marker.y_m + lx_m * sin_y + ly_m * cos_y
+            if not is_point_in_camera_fov((wx_m, wy_m, z_m), camera_cfg, margin_px=margin_px):
+                return False
+    return True
+
+
+def generate_aruco_marker_sdf(marker: ArucoMarkerSpec) -> str:
+    """
+    幾何学セル構成による ArUco マーカプレートの Gazebo SDF (1.8) XML 文字列を生成する.
+
+    外部テクスチャに依存しないため Gazebo Fortress / Harmonic の双方で鮮明に表示される。
+    """
+    if marker.marker_size_m <= 0.0:
+        raise ValueError(f'marker_size_m は正の値である必要があります: {marker.marker_size_m}')
+    if marker.plate_thickness_m <= 0.0:
+        raise ValueError(
+            f'plate_thickness_m は正の値である必要があります: {marker.plate_thickness_m}'
+        )
+
+    grid = generate_aruco_marker_grid(marker.dict_name, marker.marker_id)
+    grid_n = len(grid)
+    cell_m = marker.marker_size_m / float(grid_n)
+    cell_h_m = 0.0002
+    plate_size_m = marker.plate_size_m
+    plate_h_m = marker.plate_thickness_m
+
+    sdf = ET.Element('sdf', {'version': '1.8'})
+    model = ET.SubElement(sdf, 'model', {'name': marker.model_name})
+    ET.SubElement(model, 'static').text = 'true'
+    link = ET.SubElement(model, 'link', {'name': 'marker_link'})
+
+    # 白余白（クワイエットゾーン）付きベースプレート
+    _add_box_visual_and_collision(
+        link_elem=link,
+        part_name='base_plate',
+        pose_xyz_rpy=(0.0, 0.0, plate_h_m / 2.0, 0.0, 0.0, 0.0),
+        size_xyz_m=(plate_size_m, plate_size_m, plate_h_m),
+        rgba=(0.96, 0.96, 0.96, 1.0),
+        mu=1.0,
+        ambient_rgba=(0.96, 0.96, 0.96, 1.0),
+        specular_rgba=(0.02, 0.02, 0.02, 1.0),
+        metalness=0.0,
+        roughness=0.95,
+    )
+    base_vis = link.find("./visual[@name='base_plate_visual']")
+    if base_vis is not None:
+        ET.SubElement(base_vis, 'cast_shadows').text = 'false'
+
+    # 上方 (+Z) から見て非反転となるよう、col を +X、row を -Y に配置した黒セル群
+    z_cell_m = plate_h_m + cell_h_m / 2.0
+    cell_size_str = f'{cell_m:.6f} {cell_m:.6f} {cell_h_m:.6f}'
+    for row in range(grid_n):
+        for col in range(grid_n):
+            if grid[row][col] != 0:
+                continue
+            x_cell_m = -marker.marker_size_m / 2.0 + (col + 0.5) * cell_m
+            y_cell_m = marker.marker_size_m / 2.0 - (row + 0.5) * cell_m
+            vis = ET.SubElement(link, 'visual', {'name': f'cell_{row}_{col}_visual'})
+            ET.SubElement(vis, 'cast_shadows').text = 'false'
+            ET.SubElement(vis, 'pose').text = (
+                f'{x_cell_m:.6f} {y_cell_m:.6f} {z_cell_m:.6f} 0.000000 0.000000 0.000000'
+            )
+            geom = ET.SubElement(vis, 'geometry')
+            box = ET.SubElement(geom, 'box')
+            ET.SubElement(box, 'size').text = cell_size_str
+            _set_material_element(
+                visual_elem=vis,
+                ambient_rgba=(0.02, 0.02, 0.02, 1.0),
+                diffuse_rgba=(0.02, 0.02, 0.02, 1.0),
+                specular_rgba=(0.01, 0.01, 0.01, 1.0),
+                metalness=0.0,
+                roughness=0.95,
+            )
 
     ET.indent(sdf, space='  ')
     return '<?xml version="1.0"?>\n' + ET.tostring(sdf, encoding='unicode') + '\n'

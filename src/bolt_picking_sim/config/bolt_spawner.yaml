@@ -3,6 +3,7 @@ bolt_spawner:
   ros__parameters:
     world_name: "bolt_picking_world"
     spawn_case: true
+    spawn_aruco_markers: true
     # 0 以上の整数で乱数シードを固定、-1 で毎回ランダム生成
     random_seed: -1
     wait_for_sim_timeout_s: 20.0
@@ -11,14 +12,14 @@ bolt_spawner:
     spawn_retry_interval_s: 1.0
     keep_alive: true
 
-    # 転がり防止用ボルトケース（ロボット底面 z=0 に設置、オンハンドカメラ初期画角内）
+    # 転がり防止用ボルトケース（ロボット底面 z=0 に設置、D435 RGB 光軸中心 y=+0.0325m に整合）
     case:
       model_name: "bolt_case"
-      center_x_m: 0.170
-      center_y_m: 0.0
+      center_x_m: 0.175
+      center_y_m: 0.0325
       base_z_m: 0.0
-      inner_length_x_m: 0.100
-      inner_width_y_m: 0.160
+      inner_length_x_m: 0.090
+      inner_width_y_m: 0.140
       wall_thickness_m: 0.005
       wall_height_m: 0.018
       bottom_thickness_m: 0.002
@@ -59,3 +60,16 @@ bolt_spawner:
       steel_density_kg_m3: 0.0
       max_attempts_per_bolt: 120
       max_layout_retries: 20
+
+    # ボルトケース外側の作業面 (z=0) に別体配置する 3 個の ArUco マーカ（3 点平面推定用）
+    # D435 RGB カメラの左寄りオフセット (+Y) と 2 指グリッパの映り込みを回避して配置
+    aruco_markers:
+      dictionary: "DICT_4X4_50"
+      marker_size_m: 0.025
+      quiet_zone_m: 0.003
+      plate_thickness_m: 0.001
+      ids: [0, 1, 2]
+      x_positions_m: [0.195, 0.185, 0.100]
+      y_positions_m: [0.135, -0.072, 0.135]
+      z_positions_m: [0.0, 0.0, 0.0]
+      yaw_positions_rad: [0.0, 0.0, 0.0]

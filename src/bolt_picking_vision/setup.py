@@ -29,6 +29,7 @@ setup(
     entry_points={
         'console_scripts': [
             'bolt_detector = bolt_picking_vision.bolt_detector_node:main',
+            'bolt_pose_estimator = bolt_picking_vision.bolt_pose_estimator_node:main',
         ],
     },
 )

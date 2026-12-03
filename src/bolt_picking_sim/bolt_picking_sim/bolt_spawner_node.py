@@ -7,12 +7,15 @@ import threading
 import time
 
 from bolt_picking_sim.bolt_spawner_utils import (
+    ArucoMarkerSpec,
     BoltCaseConfig,
     BoltSpawnConfig,
     CameraFovConfig,
+    generate_aruco_marker_sdf,
     generate_bolt_case_sdf,
     generate_bolt_sdf,
     generate_random_bolts,
+    is_aruco_marker_in_camera_fov,
     is_case_in_camera_fov,
     SpawnedBolt,
 )
@@ -34,6 +37,9 @@ class BoltSpawnerNode(Node):
 
         self._world_name = str(self.get_parameter('world_name').value)
         self._spawn_case_enabled = bool(self.get_parameter('spawn_case').value)
+        self._spawn_aruco_markers_enabled = bool(
+            self.get_parameter('spawn_aruco_markers').value
+        )
         self._wait_for_sim_timeout_s = float(self.get_parameter('wait_for_sim_timeout_s').value)
         self._spawn_cmd_timeout_s = float(self.get_parameter('spawn_cmd_timeout_s').value)
         self._spawn_retry_count = int(self.get_parameter('spawn_retry_count').value)
@@ -104,10 +110,12 @@ class BoltSpawnerNode(Node):
             max_layout_retries=int(self.get_parameter('bolt.max_layout_retries').value),
         )
 
+        self._aruco_markers = self._load_aruco_marker_specs()
         self._clock_received_event = threading.Event()
         self._spawn_lock = threading.Lock()
         self._spawned_bolt_names: list[str] = []
         self._case_spawned = False
+        self._aruco_markers_spawned = False
 
         self._clock_sub = self.create_subscription(
             Clock,
@@ -136,6 +144,7 @@ class BoltSpawnerNode(Node):
         """ROS パラメータのデフォルト値を宣言する."""
         self.declare_parameter('world_name', 'bolt_picking_world')
         self.declare_parameter('spawn_case', True)
+        self.declare_parameter('spawn_aruco_markers', True)
         self.declare_parameter('random_seed', -1)
         self.declare_parameter('wait_for_sim_timeout_s', 20.0)
         self.declare_parameter('spawn_cmd_timeout_s', 15.0)
@@ -145,11 +154,11 @@ class BoltSpawnerNode(Node):
 
         # ケース設定
         self.declare_parameter('case.model_name', 'bolt_case')
-        self.declare_parameter('case.center_x_m', 0.170)
-        self.declare_parameter('case.center_y_m', 0.0)
+        self.declare_parameter('case.center_x_m', 0.175)
+        self.declare_parameter('case.center_y_m', 0.0325)
         self.declare_parameter('case.base_z_m', 0.0)
-        self.declare_parameter('case.inner_length_x_m', 0.100)
-        self.declare_parameter('case.inner_width_y_m', 0.160)
+        self.declare_parameter('case.inner_length_x_m', 0.090)
+        self.declare_parameter('case.inner_width_y_m', 0.140)
         self.declare_parameter('case.wall_thickness_m', 0.005)
         self.declare_parameter('case.wall_height_m', 0.018)
         self.declare_parameter('case.bottom_thickness_m', 0.002)
@@ -185,6 +194,60 @@ class BoltSpawnerNode(Node):
         self.declare_parameter('bolt.steel_density_kg_m3', 0.0)
         self.declare_parameter('bolt.max_attempts_per_bolt', 120)
         self.declare_parameter('bolt.max_layout_retries', 20)
+
+        # 箱外側へ別体配置する 3 個の ArUco マーカ設定
+        self.declare_parameter('aruco_markers.dictionary', 'DICT_4X4_50')
+        self.declare_parameter('aruco_markers.marker_size_m', 0.025)
+        self.declare_parameter('aruco_markers.quiet_zone_m', 0.003)
+        self.declare_parameter('aruco_markers.plate_thickness_m', 0.001)
+        self.declare_parameter('aruco_markers.ids', [0, 1, 2])
+        self.declare_parameter('aruco_markers.x_positions_m', [0.195, 0.185, 0.100])
+        self.declare_parameter('aruco_markers.y_positions_m', [0.135, -0.072, 0.135])
+        self.declare_parameter('aruco_markers.z_positions_m', [0.0, 0.0, 0.0])
+        self.declare_parameter('aruco_markers.yaw_positions_rad', [0.0, 0.0, 0.0])
+
+    def _load_aruco_marker_specs(self) -> list[ArucoMarkerSpec]:
+        """ROS パラメータからスポーン対象の ArUco マーカ仕様リストを構築する."""
+        dict_name = str(self.get_parameter('aruco_markers.dictionary').value)
+        marker_size_m = float(self.get_parameter('aruco_markers.marker_size_m').value)
+        quiet_zone_m = float(self.get_parameter('aruco_markers.quiet_zone_m').value)
+        plate_thickness_m = float(self.get_parameter('aruco_markers.plate_thickness_m').value)
+
+        ids = [int(v) for v in list(self.get_parameter('aruco_markers.ids').value)]
+        xs = [float(v) for v in list(self.get_parameter('aruco_markers.x_positions_m').value)]
+        ys = [float(v) for v in list(self.get_parameter('aruco_markers.y_positions_m').value)]
+        zs = [float(v) for v in list(self.get_parameter('aruco_markers.z_positions_m').value)]
+        yaws = [
+            float(v) for v in list(self.get_parameter('aruco_markers.yaw_positions_rad').value)
+        ]
+
+        count = min(len(ids), len(xs), len(ys))
+        if not (len(ids) == len(xs) == len(ys)):
+            self.get_logger().warn(
+                'aruco_markers の ids / x_positions_m / y_positions_m の長さが一致しないため '
+                f'先頭 {count} 件のみ使用します'
+            )
+
+        specs: list[ArucoMarkerSpec] = []
+        for idx in range(count):
+            marker_id = ids[idx]
+            z_m = zs[idx] if idx < len(zs) else 0.0
+            yaw_rad = yaws[idx] if idx < len(yaws) else 0.0
+            specs.append(
+                ArucoMarkerSpec(
+                    model_name=f'aruco_marker_{marker_id}',
+                    marker_id=marker_id,
+                    x_m=xs[idx],
+                    y_m=ys[idx],
+                    z_m=z_m,
+                    yaw_rad=yaw_rad,
+                    dict_name=dict_name,
+                    marker_size_m=marker_size_m,
+                    quiet_zone_m=quiet_zone_m,
+                    plate_thickness_m=plate_thickness_m,
+                )
+            )
+        return specs
 
     def _on_clock(self, msg: Clock) -> None:
         """Gazebo の /clock 受信を記録する."""
@@ -301,6 +364,7 @@ class BoltSpawnerNode(Node):
                 'center_y_m': self._case_cfg.center_y_m,
                 'floor_z_m': self._case_cfg.floor_z_m,
             },
+            'aruco_markers': [marker.to_dict() for marker in self._aruco_markers],
             'bolts': [bolt.to_dict() for bolt in bolts],
         }
         msg = String()
@@ -336,6 +400,33 @@ class BoltSpawnerNode(Node):
                     f'({self._case_cfg.center_x_m:.3f}, {self._case_cfg.center_y_m:.3f}, '
                     f'{self._case_cfg.base_z_m:.3f}) m にスポーンしました'
                 )
+
+            if self._spawn_aruco_markers_enabled and not self._aruco_markers_spawned:
+                for marker in self._aruco_markers:
+                    if not is_aruco_marker_in_camera_fov(marker, self._camera_cfg):
+                        self.get_logger().warn(
+                            f'ArUco マーカ ({marker.model_name}, ID={marker.marker_id}) が'
+                            '初期カメラ画角外になる可能性があります。配置パラメータを確認してください。'
+                        )
+                    marker_sdf = generate_aruco_marker_sdf(marker)
+                    ok = self._spawn_sdf_entity(
+                        entity_name=marker.model_name,
+                        sdf_xml=marker_sdf,
+                        x_m=marker.x_m,
+                        y_m=marker.y_m,
+                        z_m=marker.z_m,
+                        yaw_rad=marker.yaw_rad,
+                    )
+                    if not ok:
+                        self.get_logger().error(
+                            f'ArUco マーカ ({marker.model_name}) のスポーンに失敗したため停止します'
+                        )
+                        return False
+                    self.get_logger().info(
+                        f'ArUco マーカ ({marker.model_name}, ID={marker.marker_id}) を '
+                        f'({marker.x_m:.3f}, {marker.y_m:.3f}, {marker.z_m:.3f}) m にスポーンしました'
+                    )
+                self._aruco_markers_spawned = True
 
             return self._spawn_random_bolts_locked(seed=self._initial_seed)
 

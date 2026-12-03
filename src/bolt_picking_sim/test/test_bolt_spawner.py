@@ -1,9 +1,11 @@
 """ボルトスポーン・ケース生成・カメラ画角内配置ロジックの単体テスト."""
 
 import math
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 from bolt_picking_sim.bolt_spawner_utils import (
+    ArucoMarkerSpec,
     BOLT_MATERIAL_SPECS,
     BOLT_SIZE_SPECS_MM,
     BoltCaseConfig,
@@ -11,15 +13,20 @@ from bolt_picking_sim.bolt_spawner_utils import (
     CameraFovConfig,
     check_obb_2d_overlap,
     compute_camera_pose_and_axes,
+    generate_aruco_marker_sdf,
     generate_bolt_case_sdf,
     generate_bolt_sdf,
     generate_random_bolts,
+    is_aruco_marker_in_camera_fov,
     is_bolt_in_camera_fov,
     is_case_in_camera_fov,
     project_world_point_to_image_px,
     SpawnedBolt,
 )
+import cv2
+import numpy as np
 import pytest
+import yaml
 
 
 def test_bolt_case_fits_in_camera_fov_and_clears_robot_base() -> None:
@@ -262,3 +269,78 @@ def test_stainless_and_cast_iron_bolt_sdf_materials() -> None:
         / BOLT_MATERIAL_SPECS['cast_iron'].density_kg_m3
     )
     assert (ss_mass / ci_mass) == pytest.approx(expected_ratio, abs=1e-3)
+
+
+def test_default_aruco_markers_fit_in_fov_and_are_detectable_from_sdf() -> None:
+    """YAML 定義の 3 個の ArUco マーカが画角内・ケース外に収まり SDF が正しく検出可能であることを検証する."""
+    spawner_yaml = Path(__file__).resolve().parent.parent / 'config' / 'bolt_spawner.yaml'
+    with spawner_yaml.open('r', encoding='utf-8') as f:
+        data = yaml.safe_load(f)
+
+    params = data['bolt_spawner']['ros__parameters']
+    aruco_cfg = params['aruco_markers']
+    ids = list(aruco_cfg['ids'])
+    xs = list(aruco_cfg['x_positions_m'])
+    ys = list(aruco_cfg['y_positions_m'])
+    assert len(ids) == 3
+
+    case_cfg = BoltCaseConfig()
+    camera_cfg = CameraFovConfig()
+    case_x_min = case_cfg.center_x_m - case_cfg.outer_length_x_m / 2.0
+    case_x_max = case_cfg.center_x_m + case_cfg.outer_length_x_m / 2.0
+    case_y_min = case_cfg.center_y_m - case_cfg.outer_width_y_m / 2.0
+    case_y_max = case_cfg.center_y_m + case_cfg.outer_width_y_m / 2.0
+
+    aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    detector = cv2.aruco.ArucoDetector(aruco_dict, cv2.aruco.DetectorParameters())
+
+    for marker_id, x_m, y_m in zip(ids, xs, ys):
+        spec = ArucoMarkerSpec(
+            model_name=f'aruco_marker_{marker_id}',
+            marker_id=int(marker_id),
+            x_m=float(x_m),
+            y_m=float(y_m),
+            dict_name=str(aruco_cfg['dictionary']),
+            marker_size_m=float(aruco_cfg['marker_size_m']),
+            quiet_zone_m=float(aruco_cfg['quiet_zone_m']),
+            plate_thickness_m=float(aruco_cfg['plate_thickness_m']),
+        )
+        half_p = spec.plate_size_m / 2.0
+
+        # ケース外に配置されていること（XY 投影が非重複）
+        overlaps_case = not (
+            (spec.x_m + half_p <= case_x_min)
+            or (spec.x_m - half_p >= case_x_max)
+            or (spec.y_m + half_p <= case_y_min)
+            or (spec.y_m - half_p >= case_y_max)
+        )
+        assert overlaps_case is False
+
+        # カメラ初期画角内に収まること
+        assert is_aruco_marker_in_camera_fov(spec, camera_cfg, margin_px=20.0) is True
+
+        # SDF の黒セル配置を上面 (+Z) から画像化して OpenCV ArUcoDetector で正しく読めること
+        sdf_xml = generate_aruco_marker_sdf(spec)
+        root = ET.fromstring(sdf_xml)
+        img_size = 240
+        scale_px_per_m = img_size / (spec.plate_size_m * 1.4)
+        canvas = np.full((img_size, img_size), 245, dtype=np.uint8)
+        for vis in root.findall('./model/link/visual'):
+            if not vis.attrib.get('name', '').startswith('cell_'):
+                continue
+            pose_vals = [float(v) for v in (vis.findtext('pose') or '').split()]
+            size_vals = [float(v) for v in (vis.findtext('./geometry/box/size') or '').split()]
+            cx_px = img_size / 2.0 + pose_vals[0] * scale_px_per_m
+            cy_px = img_size / 2.0 - pose_vals[1] * scale_px_per_m
+            hw_px = size_vals[0] * scale_px_per_m / 2.0
+            hh_px = size_vals[1] * scale_px_per_m / 2.0
+            cv2.rectangle(
+                canvas,
+                (int(round(cx_px - hw_px)), int(round(cy_px - hh_px))),
+                (int(round(cx_px + hw_px)), int(round(cy_px + hh_px))),
+                0,
+                -1,
+            )
+        _, det_ids, _ = detector.detectMarkers(canvas)
+        assert det_ids is not None
+        assert int(det_ids[0][0]) == int(marker_id)
