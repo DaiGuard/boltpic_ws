@@ -77,7 +77,22 @@ source install/setup.bash
 ```bash
 source /opt/ros/humble/setup.bash
 source install/setup.bash
-ros2 launch bolt_picking_sim dobot_sim.launch.py
+ros2 launch bolt_picking_sim dobot_sim.launch.py use_rviz:=true
+```
+
+RViz2 のみを別ターミナルから起動する場合（シミュレーション実行中・実機接続・URDF 単体確認）：
+
+```bash
+# シミュレーション実行中の RViz2 接続
+ros2 launch bolt_picking_sim rviz.launch.py use_sim_time:=true
+
+# 実機環境での RViz2 接続
+ros2 launch bolt_picking_sim rviz.launch.py use_sim_time:=false
+
+# Gazebo・実機なしで URDF とカメラ配置を確認
+ros2 launch bolt_picking_sim rviz.launch.py \
+  launch_robot_description:=true \
+  use_joint_state_publisher_gui:=true
 ```
 
 ## Docker を使った動作テスト（Ubuntu 22.04 / ROS 2 Humble + GUI 共有）

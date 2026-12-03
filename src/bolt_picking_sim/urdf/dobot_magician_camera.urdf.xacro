@@ -86,10 +86,10 @@
     </inertial>
   </xacro:macro>
 
-  <!-- Gazebo 関節位置制御プラグインマクロ（外部トピック制御・重力補償対応） -->
+  <!-- Gazebo 関節位置制御プラグインマクロ（アーム軸は速度指令モード、グリッパ軸は力制御モード対応） -->
   <xacro:macro
     name="gz_joint_pos_controller"
-    params="joint_name p_gain:=100.0 i_gain:=5.0 d_gain:=10.0 cmd_limit:=200.0 initial_pos:=0.0">
+    params="joint_name p_gain:=100.0 i_gain:=5.0 d_gain:=10.0 cmd_limit:=200.0 initial_pos:=0.0 use_velocity_commands:=false">
     <gazebo>
       <plugin
         filename="gz-sim-joint-position-controller-system"
@@ -104,6 +104,7 @@
         <cmd_max>${cmd_limit}</cmd_max>
         <cmd_min>${-cmd_limit}</cmd_min>
         <initial_position>${initial_pos}</initial_position>
+        <use_velocity_commands>${use_velocity_commands}</use_velocity_commands>
       </plugin>
     </gazebo>
   </xacro:macro>
@@ -220,9 +221,9 @@
     <dynamics damping="0.5" friction="0.1"/>
   </joint>
 
-  <!-- 平行リンク機構のピッチ補正用仮想リンク -->
+  <!-- 平行リンク機構のピッチ補正用仮想リンク（DART 数値安定性のため適度な慣性を設定） -->
   <link name="${prefix}_link_virtual">
-    <xacro:box_inertial mass_kg="0.02" x_m="0.01" y_m="0.01" z_m="0.01"/>
+    <xacro:box_inertial mass_kg="0.05" x_m="0.03" y_m="0.03" z_m="0.03"/>
   </link>
 
   <!-- Gazebo DART 物理エンジンは mimic 制約未対応のため、JointPositionController で直接同期制御する -->
@@ -487,13 +488,14 @@
     </plugin>
   </gazebo>
 
-  <!-- 各関節の位置制御コントローラ -->
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_1" p_gain="120.0" i_gain="5.0" d_gain="12.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_2" p_gain="180.0" i_gain="15.0" d_gain="16.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_3" p_gain="160.0" i_gain="12.0" d_gain="14.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_1" p_gain="120.0" i_gain="8.0" d_gain="10.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_2" p_gain="120.0" i_gain="8.0" d_gain="10.0"/>
-  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_4" p_gain="40.0" i_gain="2.0" d_gain="4.0" cmd_limit="50.0"/>
+  <!-- 各関節の位置制御コントローラ（初期撮影姿勢: Dobot 規約 [0, 25, -5, 0] deg に整合） -->
+  <!-- アーム軸は軽量リンク・仮想リンクでの PID 発振と重力たわみを防ぐため速度指令モードを使用 -->
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_1" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" use_velocity_commands="true"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_2" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" initial_pos="${25.0 / 180.0 * J_PI}" use_velocity_commands="true"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_3" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" initial_pos="${-30.0 / 180.0 * J_PI}" use_velocity_commands="true"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_1" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" initial_pos="${-25.0 / 180.0 * J_PI}" use_velocity_commands="true"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_mimic_2" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" initial_pos="${30.0 / 180.0 * J_PI}" use_velocity_commands="true"/>
+  <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_4" p_gain="10.0" i_gain="0.0" d_gain="0.0" cmd_limit="2.0" use_velocity_commands="true"/>
   <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_l" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
   <xacro:gz_joint_pos_controller joint_name="${prefix}_joint_prismatic_r" p_gain="60.0" i_gain="2.0" d_gain="5.0" cmd_limit="20.0"/>
 

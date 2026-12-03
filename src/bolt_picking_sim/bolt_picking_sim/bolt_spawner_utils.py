@@ -99,7 +99,7 @@ class BoltCaseConfig:
     """ボルトの転がり防止用ケースの寸法・配置パラメータ [m]."""
 
     model_name: str = 'bolt_case'
-    center_x_m: float = 0.175
+    center_x_m: float = 0.230
     center_y_m: float = 0.0325
     base_z_m: float = 0.0
     inner_length_x_m: float = 0.090
@@ -143,7 +143,7 @@ class CameraFovConfig:
     horizontal_fov_rad: float = 1.0471975512
     near_clip_m: float = 0.02
     fov_margin_px: float = 20.0
-    robot_angles_deg: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    robot_angles_deg: tuple[float, float, float, float] = (0.0, 25.0, -5.0, 0.0)
 
 
 @dataclass(frozen=True)

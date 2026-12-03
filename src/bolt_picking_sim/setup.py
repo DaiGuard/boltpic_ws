@@ -19,6 +19,7 @@ setup(
             glob('meshes/*.stl') + glob('meshes/*.dae'),
         ),
         (os.path.join('share', package_name, 'worlds'), glob('worlds/*.sdf')),
+        (os.path.join('share', package_name, 'rviz'), glob('rviz/*.rviz')),
         (
             os.path.join('share', package_name, 'config'),
             glob('config/*.yaml') + glob('config/*.config'),

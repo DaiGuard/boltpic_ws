@@ -8,6 +8,8 @@ bolt_pose_estimator:
     bolt_poses_topic: "/bolt_pose_estimator/bolt_poses"
     debug_image_topic: "/bolt_pose_estimator/debug_image"
     publish_debug_image: true
+    markers_topic: "/bolt_pose_estimator/markers"
+    publish_markers: true
 
     # ArUco マーカ検出・個別 PnP 設定（箱の外側に別体配置・マーカ間隔未知）
     aruco:
@@ -49,10 +51,10 @@ bolt_pose_estimator:
       use_fixed_pick_z: true
       fixed_pick_z_m: 0.006
 
-    # Dobot Magician 可動範囲安全チェック（XY 平面）
+    # Dobot Magician 2 指グリッパ可動範囲安全チェック（XY 平面、床面 z=6mm の内側到達下限 178mm に整合）
     workspace:
       enable_check: true
-      min_radius_m: 0.080
+      min_radius_m: 0.180
       max_radius_m: 0.320
       min_yaw_deg: -125.0
       max_yaw_deg: 125.0

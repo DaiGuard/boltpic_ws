@@ -146,8 +146,8 @@ def test_generate_random_bolts_supports_all_m6_to_m10_sizes_and_seed_reproducibi
 
 
 def test_camera_projection_matches_gripper_tip_center() -> None:
-    """初期姿勢の D435 RGB カメラが 2 指ハンド先端をオフセット分右寄りかつ上下中央へ投影することを検証する."""
-    camera_cfg = CameraFovConfig()
+    """基準姿勢 [0, 0, 0, 0] の D435 RGB カメラが 2 指ハンド先端をオフセット分右寄りかつ上下中央へ投影することを検証する."""
+    camera_cfg = CameraFovConfig(robot_angles_deg=(0.0, 0.0, 0.0, 0.0))
     # 初期姿勢の 2 指ハンド先端ワールド座標: (0.147 + 0.060, 0.0, 0.131305 + 0.135 - 0.105)
     gripper_tip_m = (0.207, 0.0, 0.161305)
     u_px, v_px, zc_m = project_world_point_to_image_px(gripper_tip_m, camera_cfg)

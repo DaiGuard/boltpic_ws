@@ -1,0 +1,97 @@
+# ボルトピッキング制御ノード用パラメータ設定
+bolt_picker:
+  ros__parameters:
+    # ROS 2 トピック・アクション・サービス名（シミュレータ・実機共通）
+    bolt_poses_topic: "/bolt_pose_estimator/bolt_poses"
+    status_topic: "/bolt_picker/status"
+    ptp_action_name: "/PTP_action"
+    gripper_service_name: "/dobot_gripper_service"
+    start_service_name: "/start_picking"
+    stop_service_name: "/stop_picking"
+    expected_frame_id: "magician_root_link"
+
+    # 連続ピッキング制御設定
+    control:
+      # true の場合、起動後に自動で連続ピッキングを開始する
+      auto_start: true
+      auto_start_delay_s: 1.0
+      # 把持対象の選択戦略 ("nearest_to_base" | "first")
+      selection_strategy: "nearest_to_base"
+      # 連続で何フレーム未検出となったら「ボルトなし（作業完了）」と判定するか
+      no_bolt_confirm_count: 3
+      # 連続把持本数の上限（0 で無制限＝ボルトが見つからなくなるまで継続）
+      max_pick_count: 0
+
+    # タイムアウト・整定待ち時間 [s]
+    timing:
+      server_wait_timeout_s: 15.0
+      detection_timeout_s: 10.0
+      capture_settle_s: 1.0
+      ptp_timeout_s: 20.0
+      gripper_timeout_s: 5.0
+      grasp_settle_s: 0.3
+      release_settle_s: 0.2
+
+    # Dobot Magician 幾何・ツールオフセット・関節可動範囲
+    # （dobot_magician_camera.urdf.xacro / dobot_sim_controller.yaml と整合）
+    robot:
+      base_height_m: 0.131305
+      rear_arm_length_mm: 135.0
+      forearm_length_mm: 147.0
+      # magician_link_4 原点から 2 指グリッパ先端までのオフセット [m]
+      # （実機でファームウェア側ツールオフセットを有効化する場合は 0.0 へ調整）
+      tool_radial_offset_m: 0.060
+      tool_z_offset_m: -0.105
+      axis_1_min_deg: -125.0
+      axis_1_max_deg: 125.0
+      axis_2_min_deg: -5.0
+      axis_2_max_deg: 90.0
+      axis_3_min_deg: -15.0
+      axis_3_max_deg: 70.0
+      axis_4_min_deg: -150.0
+      axis_4_max_deg: 150.0
+
+    # 作業領域安全チェック（magician_root_link 基準 [m, deg]、2 指グリッパ内側到達下限 178mm に整合）
+    workspace:
+      enable_check: true
+      min_radius_m: 0.180
+      max_radius_m: 0.320
+      min_yaw_deg: -125.0
+      max_yaw_deg: 125.0
+      min_z_root_m: 0.0
+      max_z_root_m: 0.300
+
+    # 待機・撮影姿勢（bolt_spawner.yaml の初期姿勢 [0, 25, -5, 0] deg に整合）
+    # motion_type: 1=MOVJ_XYZ, 2=MOVL_XYZ, 4=MOVJ_ANGLE, 5=MOVL_ANGLE
+    capture:
+      motion_type: 4
+      target_pose: [0.0, 25.0, -5.0, 0.0]
+
+    # ピッキング高さ・アプローチ設定（magician_root_link 基準 [m, deg]）
+    pick:
+      use_fixed_pick_z: true
+      fixed_pick_z_m: 0.006
+      approach_offset_z_m: 0.060
+      r_deg: 0.0
+
+    # プレース位置設定（magician_root_link 基準 [m, deg]、ボルトケース・ArUco マーカ外）
+    place:
+      x_root_m: 0.120
+      y_root_m: -0.180
+      z_root_m: 0.020
+      approach_offset_z_m: 0.060
+      r_deg: 0.0
+
+    # 移動モード・速度比率 (0.0, 1.0]
+    motion:
+      transit_motion_type: 1
+      linear_motion_type: 2
+      transit_velocity_ratio: 0.5
+      transit_acceleration_ratio: 0.5
+      approach_velocity_ratio: 0.3
+      approach_acceleration_ratio: 0.3
+
+    # 2 指グリッパ設定
+    gripper:
+      # 把持後にコンプレッサを動かし続けるか（実機エア駆動用）
+      keep_compressor_running: false

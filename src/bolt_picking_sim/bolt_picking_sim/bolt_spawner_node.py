@@ -19,12 +19,14 @@ from bolt_picking_sim.bolt_spawner_utils import (
     is_case_in_camera_fov,
     SpawnedBolt,
 )
+from bolt_picking_sim.sim_rviz_marker_utils import build_sim_scene_marker_array
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
+from visualization_msgs.msg import MarkerArray
 
 
 class BoltSpawnerNode(Node):
@@ -45,6 +47,9 @@ class BoltSpawnerNode(Node):
         self._spawn_retry_count = int(self.get_parameter('spawn_retry_count').value)
         self._spawn_retry_interval_s = float(self.get_parameter('spawn_retry_interval_s').value)
         self._keep_alive = bool(self.get_parameter('keep_alive').value)
+        self._publish_rviz_markers = bool(self.get_parameter('publish_rviz_markers').value)
+        self._rviz_markers_topic = str(self.get_parameter('rviz_markers_topic').value)
+        self._rviz_frame_id = str(self.get_parameter('rviz_frame_id').value)
         seed_param = int(self.get_parameter('random_seed').value)
         self._initial_seed: int | None = None if seed_param < 0 else seed_param
 
@@ -134,6 +139,11 @@ class BoltSpawnerNode(Node):
             '/bolt_spawner/spawned_bolts',
             latched_qos,
         )
+        self._rviz_markers_pub = self.create_publisher(
+            MarkerArray,
+            self._rviz_markers_topic,
+            latched_qos,
+        )
         self._respawn_srv = self.create_service(
             Trigger,
             '/respawn_bolts',
@@ -151,10 +161,13 @@ class BoltSpawnerNode(Node):
         self.declare_parameter('spawn_retry_count', 5)
         self.declare_parameter('spawn_retry_interval_s', 1.0)
         self.declare_parameter('keep_alive', True)
+        self.declare_parameter('publish_rviz_markers', True)
+        self.declare_parameter('rviz_markers_topic', '/bolt_spawner/markers')
+        self.declare_parameter('rviz_frame_id', 'magician_root_link')
 
         # ケース設定
         self.declare_parameter('case.model_name', 'bolt_case')
-        self.declare_parameter('case.center_x_m', 0.175)
+        self.declare_parameter('case.center_x_m', 0.230)
         self.declare_parameter('case.center_y_m', 0.0325)
         self.declare_parameter('case.base_z_m', 0.0)
         self.declare_parameter('case.inner_length_x_m', 0.090)
@@ -179,7 +192,7 @@ class BoltSpawnerNode(Node):
         self.declare_parameter('camera.horizontal_fov_rad', 1.0471975512)
         self.declare_parameter('camera.near_clip_m', 0.02)
         self.declare_parameter('camera.fov_margin_px', 20.0)
-        self.declare_parameter('camera.robot_initial_angles_deg', [0.0, 0.0, 0.0, 0.0])
+        self.declare_parameter('camera.robot_initial_angles_deg', [0.0, 25.0, -5.0, 0.0])
 
         # ボルト設定
         self.declare_parameter('bolt.count', 5)
@@ -201,7 +214,7 @@ class BoltSpawnerNode(Node):
         self.declare_parameter('aruco_markers.quiet_zone_m', 0.003)
         self.declare_parameter('aruco_markers.plate_thickness_m', 0.001)
         self.declare_parameter('aruco_markers.ids', [0, 1, 2])
-        self.declare_parameter('aruco_markers.x_positions_m', [0.195, 0.185, 0.100])
+        self.declare_parameter('aruco_markers.x_positions_m', [0.250, 0.240, 0.155])
         self.declare_parameter('aruco_markers.y_positions_m', [0.135, -0.072, 0.135])
         self.declare_parameter('aruco_markers.z_positions_m', [0.0, 0.0, 0.0])
         self.declare_parameter('aruco_markers.yaw_positions_rad', [0.0, 0.0, 0.0])
@@ -370,6 +383,22 @@ class BoltSpawnerNode(Node):
         msg = String()
         msg.data = json.dumps(payload, ensure_ascii=False)
         self._spawned_bolts_pub.publish(msg)
+        self._publish_scene_markers(bolts)
+
+    def _publish_scene_markers(self, bolts: list[SpawnedBolt]) -> None:
+        """RViz2 比較用にスポーン初期真値（ケース・ArUco・ボルト）の MarkerArray を配信する."""
+        if not self._publish_rviz_markers:
+            return
+        marker_array = build_sim_scene_marker_array(
+            stamp_msg=self.get_clock().now().to_msg(),
+            frame_id=self._rviz_frame_id,
+            case_cfg=self._case_cfg,
+            aruco_markers=self._aruco_markers,
+            bolts=bolts,
+            include_case=self._spawn_case_enabled,
+            include_aruco_markers=self._spawn_aruco_markers_enabled,
+        )
+        self._rviz_markers_pub.publish(marker_array)
 
     def spawn_initial_scene(self) -> bool:
         """起動時にボルトケースとランダムボルト 5 本を Gazebo へスポーンする."""

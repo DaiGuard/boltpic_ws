@@ -31,9 +31,10 @@ boltpic_ws/
     ├ log/                  # ビルドログを格納するフォルダ ※操作禁止
     ├ outputs/              # 検証用の出力画像など
     └ src/                  # パッケージのソースコードを格納するフォルダ
-        ├ bolt_picking_sim/    # Gazebo シミュレーションパッケージ（自作: オンハンドカメラ付き URDF、magician_ros2 互換制御アダプタ、ボルトケース・ランダムボルト・ArUco マーカ自動スポーン）
-        ├ bolt_picking_vision/ # カメラ取得・画像認識パッケージ（自作: RealSense D435 起動、YOLOE ボルト検出、ArUco 3 点平面推定・座標変換）
-        └ magician_ros2/       # Dobot Magician に必要なパッケージ（外部リポジトリ、vcs import で取得）
+        ├ bolt_picking_sim/     # Gazebo シミュレーションパッケージ（自作: オンハンドカメラ付き URDF、magician_ros2 互換制御アダプタ、ボルトケース・ランダムボルト・ArUco マーカ自動スポーン）
+        ├ bolt_picking_vision/  # カメラ取得・画像認識パッケージ（自作: RealSense D435 起動、YOLOE ボルト検出、ArUco 3 点平面推定・座標変換）
+        ├ bolt_picking_control/ # ピッキング制御パッケージ（自作: ボルト連続ピッキング制御・グリッパ協調・異常停止）
+        └ magician_ros2/        # Dobot Magician に必要なパッケージ（外部リポジトリ、vcs import で取得）
 ```
 
 ### 編集対象外・自動生成ファイル
@@ -138,7 +139,7 @@ source ./install/setup.bash
 
 ### テスト
 ```bash
-colcon test --packages-select bolt_picking_sim bolt_picking_vision --python-testing pytest
+colcon test --packages-select bolt_picking_sim bolt_picking_vision bolt_picking_control --python-testing pytest
 colcon test-result --verbose
 ```
 
@@ -150,7 +151,13 @@ colcon test-result --verbose
 以下は起動コマンドの例。Humble / Gazebo Fortress 対応は未完了のため、動作確認前に「既知の罠・注意点」を確認すること。シミュレータと実機カメラは同じトピックを使用するため、画像源はどちらか一方を起動する。Docker コンテナ内（`/ws`）で実行する場合は `save_image_path` を `/ws/outputs/...` に指定する。
 ```bash
 # 1. Gazebo シミュレータ（オンハンドカメラ付き Dobot + ボルトケース・ランダムボルト・ArUco マーカ自動スポーン）
+# RViz2 も同時に起動する場合は use_rviz:=true を指定する
 ros2 launch bolt_picking_sim dobot_sim.launch.py
+ros2 launch bolt_picking_sim dobot_sim.launch.py use_rviz:=true
+
+# （任意）RViz2 単体起動（別ターミナルから Sim/実機へ接続、または URDF 単体確認）
+ros2 launch bolt_picking_sim rviz.launch.py use_sim_time:=true
+ros2 launch bolt_picking_sim rviz.launch.py launch_robot_description:=true use_joint_state_publisher_gui:=true
 
 # （任意）起動済み Gazebo へボルトケース・ボルト・ArUco マーカのみスポーン / /respawn_bolts サービス待機
 ros2 launch bolt_picking_sim spawn_bolts.launch.py
@@ -171,6 +178,12 @@ ros2 launch bolt_picking_vision bolt_pose_estimator.launch.py \
   use_sim_time:=true \
   save_debug_image:=true \
   save_image_path:="$PWD/outputs/bolt_pose_estimation_result.png"
+
+# 5. ピッキング制御ノード起動（ボルトが見つからなくなるまで連続ピッキング、異常時は停止）
+# 実機使用時は use_sim_time:=false にする。手動開始したい場合は auto_start:=false にし /start_picking を呼ぶ
+ros2 launch bolt_picking_control bolt_picker.launch.py \
+  use_sim_time:=true \
+  auto_start:=true
 ```
 
 ## 4. コーディング規約・設計方針
@@ -218,7 +231,7 @@ ros2 launch bolt_picking_vision bolt_pose_estimator.launch.py \
   1. カメラ取得（`realsense_camera.launch.py` / Gazebo `sim_bridge`）
   2. YOLO 検出（`bolt_detector` + `bolt_detector_utils.py`）
   3. 座標変換・3D 位置推定（`bolt_pose_estimator` + `aruco_plane_utils.py`）
-  4. ピッキング制御（今後実装）
+  4. ピッキング制御（`bolt_picker` + `bolt_picker_utils.py`）
 - ROS 2 通信部（`Node` サブクラス）と純粋なロジック（YOLO 後処理・ArUco 3 点平面推定・キネマティクス・スポーン配置計算など）を分離し、単体テストしやすい構成にする
 
 #### 通信手段（Topic / Service / Action）の使い分け
@@ -259,7 +272,7 @@ ros2 launch bolt_picking_vision bolt_pose_estimator.launch.py \
    - 2.2 実機 RealSense D435 カメラから画像を取得できるようにする（`realsense_camera.launch.py`, `realsense_d435.yaml`）
 3. **YOLO ボルト検出ノード作成**（実装済み: `bolt_detector` / YOLOE、一環境で Humble 動作確認済み）
 4. **座標変換ノード作成**（実装中: `bolt_pose_estimator` / ArUco 3 点平面推定＋TF2 変換）
-5. **ピッキング制御ノード作成**（未着手）
+5. **ピッキング制御ノード作成**（実装中: `bolt_picker` / ボルト連続ピッキング・アプローチ前グリッパ開・異常停止）
 
 ### 変更時の基本手順
 1. **変更前確認**: 既存パッケージ（`src/magician_ros2/` 等）や `boltpic_ws/` 外への変更（作成・編集・削除）が必要な場合は、着手前に必ず許可を得る（参照のみ、環境セットアップ、および変更を伴わない確認用コマンドの実行は許可不要）
@@ -315,5 +328,6 @@ ros2 launch bolt_picking_vision bolt_pose_estimator.launch.py \
 - プロジェクト概要・Docker 実行手順: [README.md](README.md)
 - 外部依存リポジトリ定義: [dependencies.repos](dependencies.repos)
 - Docker 環境定義: [docker-compose.yml](docker-compose.yml)、[docker/Dockerfile](docker/Dockerfile)、[docker/run.sh](docker/run.sh)
-- シミュレーション設定: [dobot_magician_camera.urdf.xacro](src/bolt_picking_sim/urdf/dobot_magician_camera.urdf.xacro)、[bolt_spawner.yaml](src/bolt_picking_sim/config/bolt_spawner.yaml)、[dobot_sim_controller.yaml](src/bolt_picking_sim/config/dobot_sim_controller.yaml)、[sim_bridge.yaml](src/bolt_picking_sim/config/sim_bridge.yaml)
+- シミュレーション設定: [dobot_magician_camera.urdf.xacro](src/bolt_picking_sim/urdf/dobot_magician_camera.urdf.xacro)、[bolt_spawner.yaml](src/bolt_picking_sim/config/bolt_spawner.yaml)、[dobot_sim_controller.yaml](src/bolt_picking_sim/config/dobot_sim_controller.yaml)、[sim_bridge.yaml](src/bolt_picking_sim/config/sim_bridge.yaml)、[bolt_picking.rviz](src/bolt_picking_sim/rviz/bolt_picking.rviz)
 - ビジョン・座標変換設定: [realsense_d435.yaml](src/bolt_picking_vision/config/realsense_d435.yaml)、[yolo_params.yaml](src/bolt_picking_vision/config/yolo_params.yaml)、[aruco_plane_params.yaml](src/bolt_picking_vision/config/aruco_plane_params.yaml)
+- ピッキング制御設定: [bolt_picker_params.yaml](src/bolt_picking_control/config/bolt_picker_params.yaml)
