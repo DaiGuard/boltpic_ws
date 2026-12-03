@@ -127,6 +127,34 @@ def generate_launch_description() -> LaunchDescription:
         default_value=default_rviz_config,
         description='RViz2 起動時に読み込む設定ファイル (.rviz) のパス',
     )
+    record_video_arg = DeclareLaunchArgument(
+        'record_video',
+        default_value='false',
+        choices=['true', 'false'],
+        description='俯瞰カメラによる Gazebo 動画録画を有効にするか',
+    )
+    video_output_path_arg = DeclareLaunchArgument(
+        'video_output_path',
+        default_value='outputs/gazebo_bolt_picking_30s.mp4',
+        description='録画する MP4 動画ファイルの出力先パス',
+    )
+    video_duration_s_arg = DeclareLaunchArgument(
+        'video_duration_s',
+        default_value='30.0',
+        description='録画時間 [s]',
+    )
+    video_trigger_mode_arg = DeclareLaunchArgument(
+        'video_trigger_mode',
+        default_value='picker_start',
+        choices=['picker_start', 'immediate'],
+        description='録画開始タイミング (picker_start / immediate)',
+    )
+    video_duration_mode_arg = DeclareLaunchArgument(
+        'video_duration_mode',
+        default_value='sim_time',
+        choices=['sim_time', 'wall_time'],
+        description='録画時間の計測基準 (sim_time / wall_time)',
+    )
 
     set_gz_resource_path = SetEnvironmentVariable(
         name='GZ_SIM_RESOURCE_PATH',
@@ -246,6 +274,21 @@ def generate_launch_description() -> LaunchDescription:
         }],
     )
 
+    record_video_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(sim_pkg_share, 'launch', 'record_sim_video.launch.py')
+        ),
+        condition=IfCondition(LaunchConfiguration('record_video')),
+        launch_arguments={
+            'use_sim_time': LaunchConfiguration('use_sim_time'),
+            'output_path': LaunchConfiguration('video_output_path'),
+            'duration_s': LaunchConfiguration('video_duration_s'),
+            'trigger_mode': LaunchConfiguration('video_trigger_mode'),
+            'duration_mode': LaunchConfiguration('video_duration_mode'),
+            'shutdown_on_complete': 'false',
+        }.items(),
+    )
+
     return LaunchDescription([
         headless_arg,
         use_sim_time_arg,
@@ -259,6 +302,11 @@ def generate_launch_description() -> LaunchDescription:
         bolt_seed_arg,
         use_rviz_arg,
         rviz_config_arg,
+        record_video_arg,
+        video_output_path_arg,
+        video_duration_s_arg,
+        video_trigger_mode_arg,
+        video_duration_mode_arg,
         set_gz_resource_path,
         gz_sim_launch,
         robot_state_publisher_node,
@@ -267,4 +315,5 @@ def generate_launch_description() -> LaunchDescription:
         dobot_sim_controller_node,
         bolt_spawner_node,
         rviz_node,
+        record_video_launch,
     ])

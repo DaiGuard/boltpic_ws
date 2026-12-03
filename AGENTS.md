@@ -152,8 +152,20 @@ colcon test-result --verbose
 ```bash
 # 1. Gazebo シミュレータ（オンハンドカメラ付き Dobot + ボルトケース・ランダムボルト・ArUco マーカ自動スポーン）
 # RViz2 も同時に起動する場合は use_rviz:=true を指定する
+# ピッキング開始から 30 秒間の俯瞰動画を outputs/ へ自動保存する場合は record_video:=true を指定する
 ros2 launch bolt_picking_sim dobot_sim.launch.py
 ros2 launch bolt_picking_sim dobot_sim.launch.py use_rviz:=true
+ros2 launch bolt_picking_sim dobot_sim.launch.py \
+  record_video:=true \
+  video_duration_s:=30.0 \
+  video_trigger_mode:=picker_start \
+  video_output_path:="$PWD/outputs/gazebo_bolt_picking_30s.mp4"
+
+# （任意）起動済み Gazebo の俯瞰カメラ映像を単独で 30 秒間録画する
+ros2 launch bolt_picking_sim record_sim_video.launch.py \
+  duration_s:=30.0 \
+  trigger_mode:=immediate \
+  output_path:="$PWD/outputs/gazebo_bolt_picking_30s.mp4"
 
 # （任意）RViz2 単体起動（別ターミナルから Sim/実機へ接続、または URDF 単体確認）
 ros2 launch bolt_picking_sim rviz.launch.py use_sim_time:=true

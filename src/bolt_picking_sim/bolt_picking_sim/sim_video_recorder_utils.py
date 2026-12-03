@@ -3,8 +3,11 @@
 from dataclasses import dataclass
 import math
 from pathlib import Path
+import shutil
+import subprocess
 from xml.sax.saxutils import escape
 
+import cv2
 import numpy as np
 
 
@@ -106,8 +109,9 @@ def generate_overview_camera_sdf(cfg: OverviewCameraConfig) -> str:
         '<sdf version="1.8">\n'
         f'  <model name="{model_name}">\n'
         '    <static>true</static>\n'
-        f'    <pose>{pose_str}</pose>\n'
+        '    <pose>0 0 0 0 0 0</pose>\n'
         '    <link name="camera_link">\n'
+        f'      <pose>{pose_str}</pose>\n'
         '      <sensor name="overview_camera" type="camera">\n'
         '        <always_on>true</always_on>\n'
         f'        <update_rate>{cfg.fps:.6f}</update_rate>\n'
@@ -133,7 +137,7 @@ def generate_overview_camera_sdf(cfg: OverviewCameraConfig) -> str:
 
 
 def should_start_recording_on_status(status_text: str) -> bool:
-    """bolt_picker のステータス文字列から録画開始トリガーかを判定する."""
+    """ピッキング制御のステータス文字列から録画開始トリガーかを判定する."""
     normalized = status_text.strip().upper()
     if normalized in _INACTIVE_STATUS_EXACT:
         return False
@@ -168,6 +172,30 @@ def is_recording_complete(
     if duration_s <= 0.0 or not math.isfinite(duration_s):
         raise ValueError('duration_s は正の有限値である必要があります')
     return (current_time_s - start_time_s) >= duration_s
+
+
+def compute_cfr_frame_repeats(
+    elapsed_s: float,
+    fps: float,
+    written_frames: int,
+    max_frames: int,
+) -> tuple[int, bool]:
+    """定フレームレート動画になるよう (補間フレーム数, 現在フレーム書込要否) を算出する."""
+    if fps <= 0.0 or not math.isfinite(fps):
+        raise ValueError('fps は正の有限値である必要があります')
+    if written_frames < 0 or max_frames <= 0:
+        raise ValueError('written_frames >= 0 かつ max_frames > 0 である必要があります')
+    if written_frames >= max_frames:
+        return (0, False)
+
+    clamped_elapsed_s = max(0.0, elapsed_s)
+    target_frames = min(max_frames, int(math.floor(clamped_elapsed_s * fps)) + 1)
+    if written_frames == 0:
+        return (0, True)
+    if target_frames <= written_frames:
+        return (0, False)
+    gap = target_frames - written_frames
+    return (gap - 1, True)
 
 
 def decode_ros_image_to_bgr(
@@ -246,7 +274,7 @@ def build_ffmpeg_command(
     fps: float,
     ffmpeg_bin: str = 'ffmpeg',
 ) -> list[str]:
-    """rawvideo (bgr24) 標準入力から H.264 MP4 を生成する ffmpeg コマンドを構築する."""
+    """標準入力の rawvideo (bgr24) から H.264 MP4 を生成する ffmpeg コマンドを構築する."""
     if width_px <= 0 or height_px <= 0:
         raise ValueError('width_px / height_px は正の整数である必要があります')
     if fps <= 0.0 or not math.isfinite(fps):
@@ -276,3 +304,125 @@ def build_ffmpeg_command(
         '+faststart',
         str(output_path),
     ]
+
+
+class VideoFileWriter:
+    """動画ファイルを ffmpeg パイプまたは OpenCV VideoWriter で書き出すラッパ."""
+
+    def __init__(
+        self,
+        output_path: Path,
+        width_px: int,
+        height_px: int,
+        fps: float,
+        encoder_mode: str = 'auto',
+    ) -> None:
+        """出力先ディレクトリを作成し、選択されたエンコーダを初期化する."""
+        if encoder_mode not in VALID_ENCODERS:
+            raise ValueError(f'未対応の encoder_mode です: {encoder_mode}')
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        self._output_path = output_path
+        self._width_px = width_px
+        self._height_px = height_px
+        self._fps = fps
+        self._ffmpeg_proc: subprocess.Popen[bytes] | None = None
+        self._cv_writer: cv2.VideoWriter | None = None
+        self._backend_name = ''
+        self._closed = False
+
+        ffmpeg_bin = shutil.which('ffmpeg')
+        use_ffmpeg = (
+            encoder_mode == 'ffmpeg'
+            or (encoder_mode == 'auto' and ffmpeg_bin is not None)
+        )
+        if use_ffmpeg:
+            if ffmpeg_bin is None:
+                raise RuntimeError('encoder=ffmpeg が指定されましたが ffmpeg が見つかりません')
+            cmd = build_ffmpeg_command(
+                output_path=output_path,
+                width_px=width_px,
+                height_px=height_px,
+                fps=fps,
+                ffmpeg_bin=ffmpeg_bin,
+            )
+            self._ffmpeg_proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            self._backend_name = 'ffmpeg(libx264)'
+            return
+
+        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        writer = cv2.VideoWriter(str(output_path), fourcc, fps, (width_px, height_px))
+        if not writer.isOpened():
+            raise RuntimeError(f'OpenCV VideoWriter のオープンに失敗しました: {output_path}')
+        self._cv_writer = writer
+        self._backend_name = 'opencv(mp4v)'
+
+    @property
+    def backend_name(self) -> str:
+        """使用中のエンコーダ種別を返す."""
+        return self._backend_name
+
+    def write(self, frame_bgr: np.ndarray) -> None:
+        """1 フレーム (BGR24) を動画ストリームへ書き込む."""
+        if self._closed:
+            return
+        if frame_bgr.shape[1] != self._width_px or frame_bgr.shape[0] != self._height_px:
+            frame_bgr = cv2.resize(frame_bgr, (self._width_px, self._height_px))
+
+        if self._ffmpeg_proc is not None:
+            if self._ffmpeg_proc.stdin is None:
+                raise RuntimeError('ffmpeg 標準入力パイプが利用できません')
+            try:
+                self._ffmpeg_proc.stdin.write(frame_bgr.tobytes())
+            except BrokenPipeError as exc:
+                stderr_text = ''
+                if self._ffmpeg_proc.stderr is not None:
+                    stderr_text = self._ffmpeg_proc.stderr.read().decode(
+                        'utf-8', errors='replace'
+                    ).strip()
+                raise RuntimeError(f'ffmpeg 書き込みに失敗しました: {stderr_text}') from exc
+            return
+
+        if self._cv_writer is not None:
+            self._cv_writer.write(frame_bgr)
+
+    def close(self) -> str | None:
+        """動画ファイルを安全にクローズし、エラーがあればメッセージを返す."""
+        if self._closed:
+            return None
+        self._closed = True
+
+        if self._ffmpeg_proc is not None:
+            proc = self._ffmpeg_proc
+            self._ffmpeg_proc = None
+            err_msg: str | None = None
+            try:
+                if proc.stdin is not None and not proc.stdin.closed:
+                    proc.stdin.close()
+            except OSError as exc:
+                err_msg = f'ffmpeg stdin クローズ失敗: {exc}'
+            stderr_bytes = b''
+            try:
+                if proc.stderr is not None:
+                    stderr_bytes = proc.stderr.read()
+                rc = proc.wait(timeout=15.0)
+                if rc != 0:
+                    stderr_text = stderr_bytes.decode('utf-8', errors='replace').strip()
+                    err_msg = f'ffmpeg 終了コード {rc}: {stderr_text}'
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                err_msg = 'ffmpeg の終了待機がタイムアウトしました'
+            finally:
+                if proc.stderr is not None and not proc.stderr.closed:
+                    proc.stderr.close()
+            return err_msg
+
+        if self._cv_writer is not None:
+            self._cv_writer.release()
+            self._cv_writer = None
+        return None
