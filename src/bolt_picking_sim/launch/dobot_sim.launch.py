@@ -59,6 +59,9 @@ def generate_launch_description() -> LaunchDescription:
     default_gui_config = os.path.join(
         sim_pkg_share, 'config', 'gz_sim_gui.config'
     )
+    default_rviz_config = os.path.join(
+        sim_pkg_share, 'rviz', 'bolt_picking.rviz'
+    )
 
     headless_arg = DeclareLaunchArgument(
         'headless',
@@ -112,6 +115,17 @@ def generate_launch_description() -> LaunchDescription:
         'bolt_seed',
         default_value='-1',
         description='ランダムボルト生成の乱数シード（-1 で毎回ランダム）',
+    )
+    use_rviz_arg = DeclareLaunchArgument(
+        'use_rviz',
+        default_value='false',
+        choices=['true', 'false'],
+        description='Gazebo と同時に RViz2 可視化ウィンドウを起動するか',
+    )
+    rviz_config_arg = DeclareLaunchArgument(
+        'rviz_config',
+        default_value=default_rviz_config,
+        description='RViz2 起動時に読み込む設定ファイル (.rviz) のパス',
     )
 
     set_gz_resource_path = SetEnvironmentVariable(
@@ -218,6 +232,20 @@ def generate_launch_description() -> LaunchDescription:
         ],
     )
 
+    rviz_node = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('use_rviz')),
+        arguments=['-d', LaunchConfiguration('rviz_config')],
+        parameters=[{
+            'use_sim_time': ParameterValue(
+                LaunchConfiguration('use_sim_time'), value_type=bool
+            ),
+        }],
+    )
+
     return LaunchDescription([
         headless_arg,
         use_sim_time_arg,
@@ -229,6 +257,8 @@ def generate_launch_description() -> LaunchDescription:
         spawn_yaw_arg,
         spawn_bolts_arg,
         bolt_seed_arg,
+        use_rviz_arg,
+        rviz_config_arg,
         set_gz_resource_path,
         gz_sim_launch,
         robot_state_publisher_node,
@@ -236,4 +266,5 @@ def generate_launch_description() -> LaunchDescription:
         ros_gz_bridge_node,
         dobot_sim_controller_node,
         bolt_spawner_node,
+        rviz_node,
     ])

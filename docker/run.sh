@@ -132,7 +132,7 @@ case "${COMMAND}" in
     test)
         ensure_running
         docker_exec bash -lc \
-            'source /opt/ros/humble/setup.bash && source /ws/install/setup.bash && colcon test --packages-select bolt_picking_sim bolt_picking_vision --python-testing pytest && colcon test-result --verbose'
+            'source /opt/ros/humble/setup.bash && source /ws/install/setup.bash && colcon test --packages-select bolt_picking_sim bolt_picking_vision bolt_picking_control --python-testing pytest && colcon test-result --verbose'
         ;;
     exec)
         if [[ $# -lt 1 ]]; then

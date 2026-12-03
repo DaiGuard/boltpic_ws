@@ -1,0 +1,398 @@
+Panels:
+  - Class: rviz_common/Displays
+    Help Height: 78
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+        - /RobotModel1
+        - /TF1
+        - /Pose Estimation Markers1
+        - /Sim Ground Truth Markers1
+      Splitter Ratio: 0.5
+    Tree Height: 123
+  - Class: rviz_common/Selection
+    Name: Selection
+  - Class: rviz_common/Tool Properties
+    Expanded:
+      - /Publish Point1
+    Name: Tool Properties
+    Splitter Ratio: 0.550000011920929
+  - Class: rviz_common/Views
+    Expanded:
+      - /Current View1
+    Name: Views
+    Splitter Ratio: 0.5
+  - Class: rviz_common/Time
+    Experimental: false
+    Name: Time
+    SyncMode: 0
+    SyncSource: ""
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Alpha: 0.5
+      Cell Size: 0.05000000074505806
+      Class: rviz_default_plugins/Grid
+      Color: 160; 160; 164
+      Enabled: true
+      Line Style:
+        Line Width: 0.009999999776482582
+        Value: Lines
+      Name: Grid
+      Normal Cell Count: 0
+      Offset:
+        X: 0.10000000149011612
+        Y: 0
+        Z: 0
+      Plane: XY
+      Plane Cell Count: 12
+      Reference Frame: <Fixed Frame>
+      Value: true
+    - Alpha: 1
+      Class: rviz_default_plugins/RobotModel
+      Collision Enabled: false
+      Description File: ""
+      Description Source: Topic
+      Description Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /robot_description
+      Enabled: true
+      Links:
+        All Links Enabled: true
+        Expand Joint Details: false
+        Expand Link Details: false
+        Expand Tree: false
+        Link Tree Style: Links in Alphabetic Order
+        camera_bracket_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        camera_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        camera_mount_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        camera_optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        magician_base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_2:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_3:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_4:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_gripper_core:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_gripper_jaw_left:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_gripper_jaw_right:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        magician_link_virtual:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        magician_root_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        world:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+      Mass Properties:
+        Inertia: false
+        Mass: false
+      Name: RobotModel
+      TF Prefix: ""
+      Update Interval: 0
+      Value: true
+      Visual Enabled: true
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Frame Timeout: 15
+      Frames:
+        All Enabled: true
+        TCP:
+          Value: true
+        camera_bracket_link:
+          Value: true
+        camera_link:
+          Value: true
+        camera_mount_link:
+          Value: true
+        camera_optical_frame:
+          Value: true
+        magician_base_link:
+          Value: true
+        magician_link_1:
+          Value: true
+        magician_link_2:
+          Value: true
+        magician_link_3:
+          Value: true
+        magician_link_4:
+          Value: true
+        magician_link_gripper_core:
+          Value: true
+        magician_link_gripper_jaw_left:
+          Value: true
+        magician_link_gripper_jaw_right:
+          Value: true
+        magician_link_virtual:
+          Value: true
+        magician_root_link:
+          Value: true
+        world:
+          Value: true
+      Marker Scale: 0.05999999865889549
+      Name: TF
+      Show Arrows: true
+      Show Axes: true
+      Show Names: false
+      Tree:
+        world:
+          magician_root_link:
+            magician_base_link:
+              TCP:
+                {}
+              magician_link_1:
+                magician_link_2:
+                  magician_link_3:
+                    magician_link_virtual:
+                      magician_link_4:
+                        camera_bracket_link:
+                          {}
+                        camera_mount_link:
+                          camera_link:
+                            camera_optical_frame:
+                              {}
+                        magician_link_gripper_core:
+                          magician_link_gripper_jaw_left:
+                            {}
+                          magician_link_gripper_jaw_right:
+                            {}
+      Update Interval: 0
+      Value: true
+    - Alpha: 1
+      Axes Length: 0.03999999910593033
+      Axes Radius: 0.004000000189989805
+      Class: rviz_default_plugins/Pose
+      Color: 255; 170; 0
+      Enabled: true
+      Head Length: 0.014999999664723873
+      Head Radius: 0.006000000052154064
+      Name: Dobot TCP
+      Shaft Length: 0.029999999329447746
+      Shaft Radius: 0.003000000026077032
+      Shape: Axes
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /dobot_TCP
+      Value: true
+    - Alpha: 1
+      Arrow Length: 0.029999999329447746
+      Axes Length: 0.02500000037252903
+      Axes Radius: 0.003000000026077032
+      Class: rviz_default_plugins/PoseArray
+      Color: 255; 64; 32
+      Enabled: true
+      Head Length: 0.009999999776482582
+      Head Radius: 0.004999999888241291
+      Name: Estimated Bolt Poses
+      Shaft Length: 0.019999999552965164
+      Shaft Radius: 0.0024999999441206455
+      Shape: Axes
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /bolt_pose_estimator/bolt_poses
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Pose Estimation Markers
+      Namespaces:
+        aruco_markers: true
+        bolt_poses: true
+        work_plane: true
+        workspace_boundary: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /bolt_pose_estimator/markers
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Sim Ground Truth Markers
+      Namespaces:
+        sim_aruco_markers: true
+        sim_bolt_case: true
+        sim_bolts: true
+      Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /bolt_spawner/markers
+      Value: true
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Max Value: 1
+      Median window: 5
+      Min Value: 0
+      Name: Pose Estimator Debug
+      Normalize Range: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /bolt_pose_estimator/debug_image
+      Value: true
+    - Class: rviz_default_plugins/Image
+      Enabled: false
+      Max Value: 1
+      Median window: 5
+      Min Value: 0
+      Name: YOLO Detector Debug
+      Normalize Range: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /bolt_detector/debug_image
+      Value: false
+    - Class: rviz_default_plugins/Image
+      Enabled: false
+      Max Value: 1
+      Median window: 5
+      Min Value: 0
+      Name: Raw Camera Image
+      Normalize Range: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /camera/color/image_raw
+      Value: false
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: magician_root_link
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/Measure
+      Line color: 128; 128; 0
+    - Class: rviz_default_plugins/PublishPoint
+      Single click: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /clicked_point
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 0.273150771856308
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: 0.13426542282104492
+        Y: -0.0015380835393443704
+        Z: 0.047583818435668945
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.019999999552965164
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 0.9250000715255737
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz)
+      Yaw: 3.6299870014190674
+    Saved: ~
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1011
+  Hide Left Dock: false
+  Hide Right Dock: false
+  Pose Estimator Debug:
+    collapsed: false
+  QMainWindow State: 000000ff00000000fd00000001000000000000029e0000039dfc0200000008fb00000020005200610077002000430061006d00650072006100200049006d0061006700650000000000ffffffff0000002800fffffffb000000260059004f004c004f0020004400650074006500630074006f00720020004400650062007500670000000000ffffffff0000002800fffffffb000000280050006f0073006500200045007300740069006d00610074006f0072002000440065006200750067010000003b000000710000002800fffffffb000000100044006900730070006c00610079007301000000b200000104000000c700fffffffb0000001200530065006c0065006300740069006f006e01000001bc000000780000005c00fffffffb0000001e0054006f006f006c002000500072006f0070006500720074006900650073010000023a000000790000005c00fffffffb0000000a0056006900650077007301000002b9000000d1000000a000fffffffb0000000800540069006d00650100000390000000480000003700ffffff000004ac0000039d00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Raw Camera Image:
+    collapsed: false
+  Selection:
+    collapsed: false
+  Time:
+    collapsed: false
+  Tool Properties:
+    collapsed: false
+  Views:
+    collapsed: false
+  Width: 1872
+  X: 48
+  Y: 1112
+  YOLO Detector Debug:
+    collapsed: false

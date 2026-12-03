@@ -13,6 +13,7 @@ from bolt_picking_vision.aruco_plane_utils import (
     transform_point_with_quaternion_m,
 )
 from bolt_picking_vision.bolt_detector_utils import save_image
+from bolt_picking_vision.rviz_marker_utils import build_pose_estimator_marker_array
 from cv_bridge import CvBridge
 from geometry_msgs.msg import Pose, PoseArray
 import numpy as np
@@ -24,6 +25,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, Image
 from tf2_ros import Buffer, TransformException, TransformListener
 from vision_msgs.msg import Detection2DArray
+from visualization_msgs.msg import MarkerArray
 
 
 class BoltPoseEstimatorNode(Node):
@@ -46,6 +48,7 @@ class BoltPoseEstimatorNode(Node):
         self._latest_image_header = None
         self._latest_plane_cam: Plane3DCam | None = None
         self._latest_marker_poses: list[ArucoMarkerPoseCam] = []
+        self._latest_bolt_poses: list[BoltPose3D] = []
         self._latest_plane_time_ns: int = 0
         self._latest_plane_error: str = 'ArUco マーカ未検出'
         self._last_detection_time_ns: int = 0
@@ -53,6 +56,7 @@ class BoltPoseEstimatorNode(Node):
 
         self._bolt_poses_pub = self.create_publisher(PoseArray, self._bolt_poses_topic, 10)
         self._debug_image_pub = self.create_publisher(Image, self._debug_image_topic, 10)
+        self._markers_pub = self.create_publisher(MarkerArray, self._markers_topic, 10)
 
         self._camera_info_sub = self.create_subscription(
             CameraInfo,
@@ -88,6 +92,8 @@ class BoltPoseEstimatorNode(Node):
         self.declare_parameter('bolt_poses_topic', '/bolt_pose_estimator/bolt_poses')
         self.declare_parameter('debug_image_topic', '/bolt_pose_estimator/debug_image')
         self.declare_parameter('publish_debug_image', True)
+        self.declare_parameter('markers_topic', '/bolt_pose_estimator/markers')
+        self.declare_parameter('publish_markers', True)
 
         self.declare_parameter('aruco.dictionary', 'DICT_4X4_50')
         self.declare_parameter('aruco.target_marker_ids', [0, 1, 2])
@@ -114,7 +120,7 @@ class BoltPoseEstimatorNode(Node):
         self.declare_parameter('pick.fixed_pick_z_m', 0.006)
 
         self.declare_parameter('workspace.enable_check', True)
-        self.declare_parameter('workspace.min_radius_m', 0.080)
+        self.declare_parameter('workspace.min_radius_m', 0.180)
         self.declare_parameter('workspace.max_radius_m', 0.320)
         self.declare_parameter('workspace.min_yaw_deg', -125.0)
         self.declare_parameter('workspace.max_yaw_deg', 125.0)
@@ -132,6 +138,8 @@ class BoltPoseEstimatorNode(Node):
         self._bolt_poses_topic = str(self.get_parameter('bolt_poses_topic').value)
         self._debug_image_topic = str(self.get_parameter('debug_image_topic').value)
         self._publish_debug_image = bool(self.get_parameter('publish_debug_image').value)
+        self._markers_topic = str(self.get_parameter('markers_topic').value)
+        self._publish_markers = bool(self.get_parameter('publish_markers').value)
 
         self._aruco_dict_name = str(self.get_parameter('aruco.dictionary').value)
         self._target_marker_ids = [
@@ -251,17 +259,17 @@ class BoltPoseEstimatorNode(Node):
                 throttle_duration_sec=2.0,
             )
 
-        # bolt_detector 未起動時でも ArUco 検出状況を確認できるようデバッグ画像を配信する
-        if (
-            self._publish_debug_image
-            and (now_ns - self._last_detection_time_ns) > int(1.0e9)
-        ):
-            self._publish_or_save_debug(
-                image_bgr=image_bgr,
-                header=msg.header,
-                bolt_poses=[],
-                status_text='' if plane_cam is not None else f'Plane NG: {err_msg}',
-            )
+        # bolt_detector 未起動時でも ArUco 検出状況を確認できるようデバッグ画像・マーカを配信する
+        if (now_ns - self._last_detection_time_ns) > int(1.0e9):
+            self._latest_bolt_poses = []
+            self._publish_rviz_markers(msg.header.stamp, now_ns=now_ns)
+            if self._publish_debug_image:
+                self._publish_or_save_debug(
+                    image_bgr=image_bgr,
+                    header=msg.header,
+                    bolt_poses=[],
+                    status_text='' if plane_cam is not None else f'Plane NG: {err_msg}',
+                )
 
     def _lookup_camera_to_target_transform(self, stamp_msg) -> tuple[
         tuple[float, float, float],
@@ -300,11 +308,13 @@ class BoltPoseEstimatorNode(Node):
         )
 
     def _publish_empty_poses(self, stamp_msg) -> None:
-        """安全停止用として空の PoseArray を配信する."""
+        """安全停止用として空の PoseArray を配信し、ボルト可視化マーカもクリアする."""
         msg = PoseArray()
         msg.header.stamp = stamp_msg
         msg.header.frame_id = self._target_frame
         self._bolt_poses_pub.publish(msg)
+        self._latest_bolt_poses = []
+        self._publish_rviz_markers(stamp_msg)
 
     def _on_detections(self, msg: Detection2DArray) -> None:
         """YOLO 2D 検出結果受信時に各ボルトの 3D 位置を推定しロボット座標系で配信する."""
@@ -437,6 +447,8 @@ class BoltPoseEstimatorNode(Node):
             )
 
         self._bolt_poses_pub.publish(pose_array)
+        self._latest_bolt_poses = bolt_poses_3d
+        self._publish_rviz_markers(msg.header.stamp, now_ns=now_ns)
 
         if self._latest_image_bgr is not None and self._latest_image_header is not None:
             self._publish_or_save_debug(
@@ -444,6 +456,35 @@ class BoltPoseEstimatorNode(Node):
                 header=self._latest_image_header,
                 bolt_poses=bolt_poses_3d,
             )
+
+    def _publish_rviz_markers(self, stamp_msg, now_ns: int | None = None) -> None:
+        """RViz2 用の 3D 可視化 MarkerArray（ArUco・作業平面・推定ボルト・可動範囲）を配信する."""
+        if not self._publish_markers:
+            return
+        current_ns = self.get_clock().now().nanoseconds if now_ns is None else now_ns
+        plane_age_s = (current_ns - self._latest_plane_time_ns) / 1e9
+        valid_plane = (
+            self._latest_plane_cam
+            if (self._latest_plane_cam is not None and plane_age_s <= self._plane_max_age_s)
+            else None
+        )
+        source_frame = self._source_frame_override or self._camera_frame_id
+        marker_array = build_pose_estimator_marker_array(
+            stamp_msg=stamp_msg,
+            target_frame_id=self._target_frame,
+            camera_frame_id=source_frame,
+            marker_poses=self._latest_marker_poses,
+            plane_cam=valid_plane,
+            bolt_poses=self._latest_bolt_poses,
+            marker_size_m=self._marker_size_m,
+            workspace_enabled=self._workspace_check_enabled,
+            workspace_min_radius_m=self._workspace_min_radius_m,
+            workspace_max_radius_m=self._workspace_max_radius_m,
+            workspace_min_yaw_deg=self._workspace_min_yaw_deg,
+            workspace_max_yaw_deg=self._workspace_max_yaw_deg,
+            workspace_z_m=self._fixed_pick_z_m if self._use_fixed_pick_z else 0.0,
+        )
+        self._markers_pub.publish(marker_array)
 
     def _publish_or_save_debug(
         self,
