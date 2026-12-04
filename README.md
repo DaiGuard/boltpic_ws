@@ -19,9 +19,10 @@ boltpic_ws/
 ├── README.md
 ├── dependencies.repos      # 外部依存リポジトリ定義（vcstool）
 └── src/
-    ├── bolt_picking_sim/   # Gazebo シミュレーションパッケージ（自作）
-    ├── bolt_picking_vision/ # カメラ取得・YOLO 検出パッケージ（自作）
-    └── magician_ros2/      # Dobot Magician パッケージ（vcs import で取得）
+    ├── bolt_picking_sim/     # Gazebo シミュレーションパッケージ（自作）
+    ├── bolt_picking_vision/  # カメラ取得・YOLO 検出・3D 位置推定パッケージ（自作）
+    ├── bolt_picking_control/ # ピッキング制御パッケージ（自作）
+    └── magician_ros2/        # Dobot Magician パッケージ（vcs import で取得）
 ```
 
 ## セットアップ
@@ -94,6 +95,132 @@ ros2 launch bolt_picking_sim rviz.launch.py \
   launch_robot_description:=true \
   use_joint_state_publisher_gui:=true
 ```
+
+## 実機（Dobot Magician + RealSense D435）での実行手順
+
+> **注意**: 実機でのボルトピッキング一連動作は引き続き検証が必要です。初回はロボット周囲に障害物がないことを確認し、ホーミングおよび単体動作確認から順に進めてください。  
+> 現行の `docker-compose.yml` には USB デバイスのパススルー設定が含まれていないため、実機実行はネイティブの Ubuntu 22.04 / ROS 2 Humble 環境を推奨します。
+
+### 1. 実機制御用の追加依存パッケージ導入
+
+基本セットアップに加えて、`magician_ros2` が実機通信・軌道検証・診断に必要とするパッケージを導入します。
+
+```bash
+sudo apt update
+sudo apt install -y \
+  python3-pykdl \
+  ros-humble-diagnostic-aggregator \
+  ros-humble-rqt-robot-monitor \
+  ros-humble-tf-transformations
+```
+
+```bash
+/usr/bin/python3 -m pip install --user pyserial transforms3d pybullet
+```
+
+> `src/magician_ros2/requirements.txt` をそのまま `pip install -r` で実行すると、`numpy` や `setuptools` がダウングレードされ YOLOE / `colcon` と競合するため、上記のように必要なパッケージのみ個別に導入してください。
+
+### 2. ハードウェア接続とシリアルポート権限設定
+
+1. **初回のみ**: シリアルポートへのアクセス権限を付与するため、ユーザーを `dialout` グループに追加し、再ログイン（または再起動）します。
+   ```bash
+   sudo usermod -aG dialout "$USER"
+   ```
+2. Dobot Magician と PC を USB ケーブルで接続し、Dobot 本体の電源を入れます。
+3. オンハンドカメラ（RealSense D435）を PC の USB 3.0 ポートへ接続します。
+4. Dobot が認識されていることを確認します（`magician_ros2` の起動スクリプトは `Silicon Labs CP210x UART Bridge` の検出と `/dev/ttyUSB0` の接続を前提としています）。
+   ```bash
+   lsusb | grep "Silicon Labs CP210x UART Bridge"
+   ls -l /dev/ttyUSB0
+   ```
+
+### 3. Dobot Magician 実機制御スタックの起動（ターミナル 1）
+
+装着しているツールに合わせて環境変数 `MAGICIAN_TOOL` を設定し（2 指グリッパの場合は `gripper`、延長グリッパの場合は `extended_gripper`）、制御スタックを起動します。
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+export MAGICIAN_TOOL=gripper
+ros2 launch dobot_bringup dobot_magician_control_system.launch.py
+```
+
+起動シーケンスには約 18 秒かかります。ログに `Dobot Magician control stack has been launched correctly` と表示されるまで待ってください。
+
+### 4. ホーミング（電源投入後に必須）と単体動作確認（ターミナル 2）
+
+電源投入直後はエンコーダの基準位置が未確定のため、他の制御ノードを動かす前に必ずホーミングを実行します。
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+
+# ホーミング実行（必須）
+ros2 service call /dobot_homing_service dobot_msgs/srv/ExecuteHomingProcedure
+```
+
+必要に応じて、ピッキング制御を始める前に実機の単体動作を確認できます。
+
+```bash
+# （任意）アラーム・状態診断ビューアの起動
+rqt -s rqt_robot_monitor
+
+# （任意）グリッパ開閉テスト（gripper_state: 'open' または 'close'）
+ros2 service call /dobot_gripper_service dobot_msgs/srv/GripperControl \
+  "{gripper_state: 'open', keep_compressor_running: false}"
+
+# （任意）単発移動テスト（target_pose は [x_mm, y_mm, z_mm, r_deg]）
+ros2 action send_goal /PTP_action dobot_msgs/action/PointToPoint \
+  "{motion_type: 1, target_pose: [200.0, 0.0, 100.0, 0.0], velocity_ratio: 0.3, acceleration_ratio: 0.3}" \
+  --feedback
+
+# （任意）実行中の移動ゴールをキャンセル
+ros2 service call /PTP_action/_action/cancel_goal action_msgs/srv/CancelGoal
+
+# （任意）GUI での手動操作パネル（※自動ピッキングノードとは併用しないこと）
+rqt -s dobot_control_panel
+```
+
+### 5. ボルトピッキングノード群の起動（実機）
+
+ロボット底面と同じ高さの作業面にボルトケースおよび 3 個の ArUco マーカ（`DICT_4X4_50`、ID: `0, 1, 2`、黒枠 1 辺 `25mm`）を配置し、それぞれ別のターミナルで `source /opt/ros/humble/setup.bash` および `source install/setup.bash` を実行したうえで起動します。実機では各ノードに **`use_sim_time:=false`** を指定してください。
+
+```bash
+# ターミナル 2: 実機 RealSense D435 カメラ起動（/camera/color/* を配信）
+ros2 launch bolt_picking_vision realsense_camera.launch.py
+```
+
+```bash
+# ターミナル 3: YOLO ボルト検出ノード起動
+ros2 launch bolt_picking_vision bolt_detector.launch.py use_sim_time:=false
+```
+
+```bash
+# ターミナル 4: ArUco 3 点平面推定・ボルト 3D 位置推定ノード起動
+ros2 launch bolt_picking_vision bolt_pose_estimator.launch.py use_sim_time:=false
+```
+
+```bash
+# ターミナル 5: ピッキング制御ノード起動（安全のため初回は auto_start:=false を推奨）
+ros2 launch bolt_picking_control bolt_picker.launch.py \
+  use_sim_time:=false \
+  auto_start:=false
+```
+
+検出・推定結果（`/bolt_detector/debug_image`、`/bolt_pose_estimator/debug_image`、`/bolt_pose_estimator/bolt_poses` など）に異常がないことを確認したうえで、サービス呼び出しによりピッキングを開始・停止します。
+
+```bash
+# 連続ピッキング開始
+ros2 service call /start_picking std_srvs/srv/Trigger "{}"
+
+# 連続ピッキング停止（緊急・手動停止）
+ros2 service call /stop_picking std_srvs/srv/Trigger "{}"
+```
+
+### 6. 実機実行前の確認・調整ポイント
+
+- **ロボットモデルとカメラの TF 接続**: `bolt_pose_estimator` はカメラ光学フレーム（実機 RealSense の `camera_color_optical_frame` 等）から `magician_root_link` への TF を参照します。`dobot_magician_control_system.launch.py` 単体ではロボットの URDF TF およびカメラ取付 TF を配信しないため、実機では `robot_state_publisher` と実機のカメラ取付位置に合わせた静的 TF を起動し、`ros2 run tf2_ros tf2_echo magician_root_link camera_color_optical_frame` などで TF が繋がっていることを事前に確認してください（`bolt_picking_sim/urdf/dobot_magician_camera.urdf.xacro` は Gazebo 向けに関節 `<mimic>` を省いており、`dobot_state_updater` は mimic 関節を配信しないため、実機では `dobot_description` のモデル利用や実機向け TF 配信の調整が必要です）。
+- **ツールオフセット・ピッキング高さ・プレース位置**: 実機のグリッパ治具やケース厚みに合わせて、[bolt_picker_params.yaml](src/bolt_picking_control/config/bolt_picker_params.yaml)（`robot.tool_radial_offset_m`, `robot.tool_z_offset_m`, `pick.fixed_pick_z_m`, `place.*`, `gripper.keep_compressor_running`）および [aruco_plane_params.yaml](src/bolt_picking_vision/config/aruco_plane_params.yaml)（`plane.plane_height_offset_m`, `pick.fixed_pick_z_m`）を確認・調整してください。なお `dobot_magician_control_system.launch.py` は起動時に `set_tool_null` でファームウェア側のエンドエフェクタオフセットを `(0, 0, 0)` に初期化します。
 
 ## Docker を使った動作テスト（Ubuntu 22.04 / ROS 2 Humble + GUI 共有）
 
