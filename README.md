@@ -134,18 +134,20 @@ sudo apt install -y \
    ls -l /dev/ttyUSB0
    ```
 
-### 3. Dobot Magician 実機制御スタックの起動（ターミナル 1）
+### 3. Dobot Magician 実機制御スタックとロボット TF の起動（ターミナル 1）
 
-装着しているツールに合わせて環境変数 `MAGICIAN_TOOL` を設定し（2 指グリッパの場合は `gripper`、延長グリッパの場合は `extended_gripper`）、制御スタックを起動します。
+装着しているツールに合わせて環境変数 `MAGICIAN_TOOL` を設定し（2 指グリッパの場合は `gripper`、延長グリッパの場合は `extended_gripper`）、実機制御スタックとロボット・カメラ接続用 `robot_state_publisher` をまとめて起動します（RViz2 も同時に起動する場合は `use_rviz:=true` を指定します）。
 
 ```bash
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 export MAGICIAN_TOOL=gripper
-ros2 launch dobot_bringup dobot_magician_control_system.launch.py
+ros2 launch bolt_picking_sim dobot_real.launch.py
 ```
 
 起動シーケンスには約 18 秒かかります。ログに `Dobot Magician control stack has been launched correctly` と表示されるまで待ってください。
+
+> `dobot_bringup` の `dobot_magician_control_system.launch.py` を単独起動する場合は、別ターミナルで `ros2 launch bolt_picking_sim dobot_real_tf.launch.py` を起動してロボットおよびカメラ接続 TF を配信してください。
 
 ### 4. ホーミング（電源投入後に必須）と単体動作確認（ターミナル 2）
 
@@ -186,8 +188,15 @@ rqt -s dobot_control_panel
 ロボット底面と同じ高さの作業面にボルトケースおよび 3 個の ArUco マーカ（`DICT_4X4_50`、ID: `0, 1, 2`、黒枠 1 辺 `25mm`）を配置し、それぞれ別のターミナルで `source /opt/ros/humble/setup.bash` および `source install/setup.bash` を実行したうえで起動します。実機では各ノードに **`use_sim_time:=false`** を指定してください。
 
 ```bash
-# ターミナル 2: 実機 RealSense D435 カメラ起動（/camera/color/* を配信）
+# ターミナル 2: 実機 RealSense D435 カメラ起動（/camera/color/* と camera_link 以下の静的 TF を配信）
 ros2 launch bolt_picking_vision realsense_camera.launch.py
+```
+
+カメラ起動後、任意でロボット座標系から RealSense 光学フレームまでの TF が接続されていることを確認できます。
+
+```bash
+# （任意）ロボットベース -> RealSense RGB 光学フレームの TF 接続確認
+ros2 run tf2_ros tf2_echo magician_root_link camera_color_optical_frame
 ```
 
 ```bash
@@ -219,7 +228,7 @@ ros2 service call /stop_picking std_srvs/srv/Trigger "{}"
 
 ### 6. 実機実行前の確認・調整ポイント
 
-- **ロボットモデルとカメラの TF 接続**: `bolt_pose_estimator` はカメラ光学フレーム（実機 RealSense の `camera_color_optical_frame` 等）から `magician_root_link` への TF を参照します。`dobot_magician_control_system.launch.py` 単体ではロボットの URDF TF およびカメラ取付 TF を配信しないため、実機では `robot_state_publisher` と実機のカメラ取付位置に合わせた静的 TF を起動し、`ros2 run tf2_ros tf2_echo magician_root_link camera_color_optical_frame` などで TF が繋がっていることを事前に確認してください（`bolt_picking_sim/urdf/dobot_magician_camera.urdf.xacro` は Gazebo 向けに関節 `<mimic>` を省いており、`dobot_state_updater` は mimic 関節を配信しないため、実機では `dobot_description` のモデル利用や実機向け TF 配信の調整が必要です）。
+- **ロボットモデルとカメラの TF 接続と取付微調整**: `dobot_real.launch.py`（および単体の `dobot_real_tf.launch.py`）は、`dobot_magician_camera.urdf.xacro` を `use_mimic:=true use_realsense_driver:=true` で展開した `robot_state_publisher` を起動します。これにより `dobot_state_updater` が配信する 5 関節の `/joint_states` から平行リンク（`magician_joint_mimic_1` / `magician_joint_mimic_2`）を含めた `magician_root_link` → `magician_link_4` → `camera_mount_link` → `camera_link`（D435 Depth/Left IR 原点）の TF が配信され、`realsense2_camera` が配信する `camera_link` → `camera_color_frame` → `camera_color_optical_frame` と接続されます。実機のカメラブラケット取付位置に微差がある場合は、`dobot_real.launch.py` の引数（`camera_x_m`, `camera_y_m`, `camera_z_m`, `camera_pitch_rad` 等）で調整し、`ros2 run tf2_ros tf2_echo magician_root_link camera_color_optical_frame` で確認してください。
 - **ツールオフセット・ピッキング高さ・プレース位置**: 実機のグリッパ治具やケース厚みに合わせて、[bolt_picker_params.yaml](src/bolt_picking_control/config/bolt_picker_params.yaml)（`robot.tool_radial_offset_m`, `robot.tool_z_offset_m`, `pick.fixed_pick_z_m`, `place.*`, `gripper.keep_compressor_running`）および [aruco_plane_params.yaml](src/bolt_picking_vision/config/aruco_plane_params.yaml)（`plane.plane_height_offset_m`, `pick.fixed_pick_z_m`）を確認・調整してください。なお `dobot_magician_control_system.launch.py` は起動時に `set_tool_null` でファームウェア側のエンドエフェクタオフセットを `(0, 0, 0)` に初期化します。
 
 ## Docker を使った動作テスト（Ubuntu 22.04 / ROS 2 Humble + GUI 共有）

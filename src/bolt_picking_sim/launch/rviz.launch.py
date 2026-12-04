@@ -45,9 +45,28 @@ def generate_launch_description() -> LaunchDescription:
         choices=['true', 'false'],
         description='URDF 単体確認用に joint_state_publisher_gui を起動するか',
     )
+    use_mimic_arg = DeclareLaunchArgument(
+        'use_mimic',
+        default_value='false',
+        choices=['true', 'false'],
+        description='robot_description 展開時に URDF mimic を有効化するか（実機向けは true）',
+    )
+    use_realsense_driver_arg = DeclareLaunchArgument(
+        'use_realsense_driver',
+        default_value='false',
+        choices=['true', 'false'],
+        description='実機 RealSense ドライバの TF と接続する URDF に切り替えるか',
+    )
 
     robot_description = ParameterValue(
-        Command(['xacro ', default_xacro_path]),
+        Command([
+            'xacro ',
+            default_xacro_path,
+            ' use_mimic:=',
+            LaunchConfiguration('use_mimic'),
+            ' use_realsense_driver:=',
+            LaunchConfiguration('use_realsense_driver'),
+        ]),
         value_type=str,
     )
 
@@ -96,6 +115,8 @@ def generate_launch_description() -> LaunchDescription:
         rviz_config_arg,
         launch_robot_description_arg,
         use_joint_state_publisher_gui_arg,
+        use_mimic_arg,
+        use_realsense_driver_arg,
         robot_state_publisher_node,
         joint_state_publisher_gui_node,
         rviz_node,

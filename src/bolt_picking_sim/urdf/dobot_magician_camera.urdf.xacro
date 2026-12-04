@@ -4,10 +4,20 @@
 
   <!-- 外部から指定可能なパラメータ（単位サフィックス明示） -->
   <xacro:arg name="prefix" default="magician"/>
+  <!-- 実機向け設定: true で平行リンク・グリッパ右爪に mimic を付与（dobot_state_updater 対応） -->
+  <xacro:arg name="use_mimic" default="false"/>
+  <!-- 実機 RealSense ドライバ連携: true で camera_link を Depth/Left IR 原点へ配置し optical_frame を省略 -->
+  <xacro:arg name="use_realsense_driver" default="false"/>
+  <xacro:arg name="camera_name" default="camera"/>
   <xacro:arg name="camera_x_m" default="0.108"/>
   <xacro:arg name="camera_y_m" default="0.0"/>
   <xacro:arg name="camera_z_m" default="-0.015"/>
-  <!-- RealSense D435 筐体中心（前面ガラス中央）から RGB カメラ光学原点までのオフセット [m] -->
+  <!-- RealSense D435 筐体中心（前面ガラス中央）から Depth/Left IR 原点（実機 camera_link）までのオフセット [m] -->
+  <!-- D435 公称値: Left IR (+17.5mm) (+Y), 前面ガラス奥 4.2mm (+Z) -->
+  <xacro:arg name="camera_depth_offset_x_m" default="0.0"/>
+  <xacro:arg name="camera_depth_offset_y_m" default="0.0175"/>
+  <xacro:arg name="camera_depth_offset_z_m" default="0.0042"/>
+  <!-- RealSense D435 筐体中心（前面ガラス中央）から RGB カメラ光学原点（Gazebo 用）までのオフセット [m] -->
   <!-- D435 公称値: Left IR (+17.5mm) + Depth→Color (+15.0mm) = +32.5mm (+Y), 前面ガラス奥 4.2mm (+Z) -->
   <xacro:arg name="camera_color_offset_x_m" default="0.0"/>
   <xacro:arg name="camera_color_offset_y_m" default="0.0325"/>
@@ -22,6 +32,7 @@
   <xacro:arg name="camera_info_topic" default="/camera/color/camera_info"/>
 
   <xacro:property name="prefix" value="$(arg prefix)"/>
+  <xacro:property name="camera_name" value="$(arg camera_name)"/>
   <xacro:property name="J_PI" value="3.1415926535897931"/>
 
   <!-- Dobot Magician のキネマティクス定数（dobot_description 互換、単位: m / rad） -->
@@ -226,7 +237,7 @@
     <xacro:box_inertial mass_kg="0.05" x_m="0.03" y_m="0.03" z_m="0.03"/>
   </link>
 
-  <!-- Gazebo DART 物理エンジンは mimic 制約未対応のため、JointPositionController で直接同期制御する -->
+  <!-- Gazebo DART 物理エンジンは mimic 制約未対応のため既定では省略し、実機 (use_mimic=true) で付与する -->
   <joint name="${prefix}_joint_mimic_1" type="revolute">
     <parent link="${prefix}_link_3"/>
     <child link="${prefix}_link_virtual"/>
@@ -234,6 +245,9 @@
     <axis xyz="0 1 0"/>
     <limit effort="200.0" velocity="2.0" lower="${-J_PI}" upper="${J_PI}"/>
     <dynamics damping="0.2" friction="0.05"/>
+    <xacro:if value="$(arg use_mimic)">
+      <mimic joint="${prefix}_joint_2" multiplier="-1" offset="0"/>
+    </xacro:if>
   </joint>
 
   <!-- Link 4（常に水平を保つエンドエフェクタ・カメラ取付部） -->
@@ -260,6 +274,9 @@
     <axis xyz="0 1 0"/>
     <limit effort="200.0" velocity="2.0" lower="${-J_PI}" upper="${J_PI}"/>
     <dynamics damping="0.2" friction="0.05"/>
+    <xacro:if value="$(arg use_mimic)">
+      <mimic joint="${prefix}_joint_3" multiplier="-1" offset="0"/>
+    </xacro:if>
   </joint>
 
   <!-- 2指グリッパ本体 -->
@@ -370,6 +387,9 @@
     <axis xyz="0 1 0"/>
     <limit effort="20.0" velocity="0.2" lower="-0.0135" upper="0.0"/>
     <dynamics damping="0.2" friction="0.05"/>
+    <xacro:if value="$(arg use_mimic)">
+      <mimic joint="${prefix}_joint_prismatic_l" multiplier="-1" offset="0"/>
+    </xacro:if>
   </joint>
 
   <!-- RealSense 固定用カメラブラケット（magician_link_4 座標系基準、STL は mm 単位） -->
@@ -435,27 +455,41 @@
       rpy="0 $(arg camera_pitch_rad) 0"/>
   </joint>
 
-  <!-- Gazebo カメラセンサー用リンク（RealSense D435 RGB レンズ位置へオフセットし、-Z レンズ正面に +X 光軸を一致） -->
-  <link name="camera_link">
+  <!-- カメラ基準リンク（-Z レンズ正面に +X 光軸、+Y 左、+Z 上の ROS 標準カメラ座標系） -->
+  <!-- 実機 RealSense ドライバ連携時は D435 Depth/Left IR 原点へ配置し、realsense2_camera の static TF と接続する -->
+  <!-- Gazebo 実行時は RGB レンズ光学原点へ直接配置し、camera_optical_frame まで URDF 側で定義する -->
+  <link name="${camera_name}_link">
     <xacro:box_inertial mass_kg="0.005" x_m="0.01" y_m="0.01" z_m="0.01"/>
   </link>
 
-  <joint name="camera_joint" type="fixed">
-    <parent link="camera_mount_link"/>
-    <child link="camera_link"/>
-    <origin
-      xyz="$(arg camera_color_offset_x_m) $(arg camera_color_offset_y_m) $(arg camera_color_offset_z_m)"
-      rpy="0 ${J_PI / 2.0} 0"/>
-  </joint>
+  <xacro:if value="$(arg use_realsense_driver)">
+    <joint name="camera_joint" type="fixed">
+      <parent link="camera_mount_link"/>
+      <child link="${camera_name}_link"/>
+      <origin
+        xyz="$(arg camera_depth_offset_x_m) $(arg camera_depth_offset_y_m) $(arg camera_depth_offset_z_m)"
+        rpy="0 ${J_PI / 2.0} 0"/>
+    </joint>
+  </xacro:if>
 
-  <!-- ROS 標準カメラ光学座標系（+Z: 光軸＝2指ハンド先端方向、+X: 画像右、+Y: 画像下） -->
-  <link name="camera_optical_frame"/>
+  <xacro:unless value="$(arg use_realsense_driver)">
+    <joint name="camera_joint" type="fixed">
+      <parent link="camera_mount_link"/>
+      <child link="${camera_name}_link"/>
+      <origin
+        xyz="$(arg camera_color_offset_x_m) $(arg camera_color_offset_y_m) $(arg camera_color_offset_z_m)"
+        rpy="0 ${J_PI / 2.0} 0"/>
+    </joint>
 
-  <joint name="camera_optical_joint" type="fixed">
-    <parent link="camera_link"/>
-    <child link="camera_optical_frame"/>
-    <origin xyz="0 0 0" rpy="${-J_PI / 2.0} 0 ${-J_PI / 2.0}"/>
-  </joint>
+    <!-- ROS 標準カメラ光学座標系（+Z: 光軸＝2指ハンド先端方向、+X: 画像右、+Y: 画像下） -->
+    <link name="${camera_name}_optical_frame"/>
+
+    <joint name="camera_optical_joint" type="fixed">
+      <parent link="${camera_name}_link"/>
+      <child link="${camera_name}_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${-J_PI / 2.0} 0 ${-J_PI / 2.0}"/>
+    </joint>
+  </xacro:unless>
 
   <!-- Fixed joint を Gazebo SDF 変換時に保持 -->
   <gazebo reference="camera_bracket_joint">
@@ -557,29 +591,31 @@
     </collision>
   </gazebo>
 
-  <!-- Gazebo オンハンドカメラセンサー定義 -->
-  <gazebo reference="camera_link">
-    <sensor name="onhand_camera" type="camera">
-      <always_on>true</always_on>
-      <update_rate>$(arg camera_fps)</update_rate>
-      <visualize>true</visualize>
-      <topic>$(arg camera_topic)</topic>
-      <gz_frame_id>camera_optical_frame</gz_frame_id>
-      <camera name="onhand_camera">
-        <camera_info_topic>$(arg camera_info_topic)</camera_info_topic>
-        <horizontal_fov>$(arg camera_fov_rad)</horizontal_fov>
-        <image>
-          <width>$(arg camera_width_px)</width>
-          <height>$(arg camera_height_px)</height>
-          <format>R8G8B8</format>
-        </image>
-        <clip>
-          <near>0.02</near>
-          <far>5.0</far>
-        </clip>
-      </camera>
-    </sensor>
-  </gazebo>
+  <!-- Gazebo オンハンドカメラセンサー定義（実機 RealSense ドライバ連携時は省略） -->
+  <xacro:unless value="$(arg use_realsense_driver)">
+    <gazebo reference="${camera_name}_link">
+      <sensor name="onhand_camera" type="camera">
+        <always_on>true</always_on>
+        <update_rate>$(arg camera_fps)</update_rate>
+        <visualize>true</visualize>
+        <topic>$(arg camera_topic)</topic>
+        <gz_frame_id>${camera_name}_optical_frame</gz_frame_id>
+        <camera name="onhand_camera">
+          <camera_info_topic>$(arg camera_info_topic)</camera_info_topic>
+          <horizontal_fov>$(arg camera_fov_rad)</horizontal_fov>
+          <image>
+            <width>$(arg camera_width_px)</width>
+            <height>$(arg camera_height_px)</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <near>0.02</near>
+            <far>5.0</far>
+          </clip>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:unless>
 
   <!-- Gazebo 関節状態パブリッシャ（ROS 2 の /joint_states へブリッジ） -->
   <gazebo>

@@ -1,26 +1,44 @@
 """オンハンドカメラ付き Dobot Magician URDF の検証テスト."""
 
+import importlib.util
 import math
 from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
+
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch_ros.actions import Node
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 XACRO_PATH = PACKAGE_ROOT / 'urdf' / 'dobot_magician_camera.urdf.xacro'
 WORLD_PATH = PACKAGE_ROOT / 'worlds' / 'bolt_picking.sdf'
 GUI_CONFIG_PATH = PACKAGE_ROOT / 'config' / 'gz_sim_gui.config'
+REAL_TF_LAUNCH_PATH = PACKAGE_ROOT / 'launch' / 'dobot_real_tf.launch.py'
+REAL_LAUNCH_PATH = PACKAGE_ROOT / 'launch' / 'dobot_real.launch.py'
 
 
-def _expand_xacro() -> ET.Element:
+def _expand_xacro(xacro_args: list[str] | None = None) -> ET.Element:
     """Xacro を展開して URDF のルート要素を返す."""
+    cmd = ['xacro', str(XACRO_PATH)]
+    if xacro_args:
+        cmd.extend(xacro_args)
     result = subprocess.run(
-        ['xacro', str(XACRO_PATH)],
+        cmd,
         check=True,
         capture_output=True,
         text=True,
     )
     return ET.fromstring(result.stdout)
+
+
+def _load_module_from_path(module_name: str, file_path: Path):
+    """指定パスの Python ファイルをモジュールとして読み込む."""
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_xacro_expands_valid_urdf() -> None:
@@ -274,3 +292,104 @@ def test_gui_config_initial_camera_faces_robot_front() -> None:
     distance_m = math.sqrt(dx_m * dx_m + dy_m * dy_m + dz_m * dz_m)
     dot = (dx_m * look_x + dy_m * look_y + dz_m * look_z) / distance_m
     assert dot > 0.999
+
+
+def test_xacro_real_robot_mode_adds_mimic_and_connects_realsense_tf() -> None:
+    """実機モード展開時に mimic 関節と RealSense camera_link 接続が正しく構成されることを検証する."""
+    # デフォルト (Gazebo 向け) では mimic が付与されないこと
+    sim_root = _expand_xacro()
+    for mimic_joint_name in (
+        'magician_joint_mimic_1',
+        'magician_joint_mimic_2',
+        'magician_joint_prismatic_r',
+    ):
+        joint = sim_root.find(f"./joint[@name='{mimic_joint_name}']")
+        assert joint is not None
+        assert joint.find('mimic') is None
+
+    # 実機モード: mimic 有効 + RealSense ドライバ TF 連携
+    real_root = _expand_xacro(['use_mimic:=true', 'use_realsense_driver:=true'])
+    expected_mimics = {
+        'magician_joint_mimic_1': 'magician_joint_2',
+        'magician_joint_mimic_2': 'magician_joint_3',
+        'magician_joint_prismatic_r': 'magician_joint_prismatic_l',
+    }
+    for joint_name, ref_joint in expected_mimics.items():
+        joint = real_root.find(f"./joint[@name='{joint_name}']")
+        assert joint is not None
+        mimic = joint.find('mimic')
+        assert mimic is not None
+        assert mimic.attrib.get('joint') == ref_joint
+        assert float(mimic.attrib.get('multiplier', '0')) == -1.0
+        assert float(mimic.attrib.get('offset', '999')) == 0.0
+
+    # camera_link は D435 Depth/Left IR 原点 (Y=+17.5mm, Z=+4.2mm) へ接続されること
+    camera_joint = real_root.find("./joint[@name='camera_joint']")
+    assert camera_joint is not None
+    assert camera_joint.find('parent').attrib['link'] == 'camera_mount_link'
+    assert camera_joint.find('child').attrib['link'] == 'camera_link'
+    origin = camera_joint.find('origin')
+    assert origin is not None
+    off_x_m, off_y_m, off_z_m = (float(v) for v in origin.attrib['xyz'].split())
+    roll_rad, pitch_rad, yaw_rad = (float(v) for v in origin.attrib['rpy'].split())
+    assert abs(off_x_m - 0.0) < 1e-6
+    assert abs(off_y_m - 0.0175) < 1e-6
+    assert abs(off_z_m - 0.0042) < 1e-6
+    assert abs(roll_rad) < 1e-6
+    assert abs(pitch_rad - math.pi / 2.0) < 1e-6
+    assert abs(yaw_rad) < 1e-6
+
+    # 実機ドライバ側の TF と衝突しないよう URDF 側 camera_optical_frame / Gazebo センサーを省略
+    link_names = {link.attrib['name'] for link in real_root.findall('link')}
+    assert 'camera_link' in link_names
+    assert 'camera_optical_frame' not in link_names
+    assert real_root.findall(".//gazebo/sensor[@type='camera']") == []
+
+    # camera_name 引数で接続先カメラリンク名を変更できること
+    custom_root = _expand_xacro([
+        'use_mimic:=true',
+        'use_realsense_driver:=true',
+        'camera_name:=d435',
+    ])
+    custom_joint = custom_root.find("./joint[@name='camera_joint']")
+    assert custom_joint is not None
+    assert custom_joint.find('child').attrib['link'] == 'd435_link'
+
+
+def test_real_robot_tf_and_bringup_launches() -> None:
+    """実機 TF 配信 Launch と統合 Launch のデフォルト引数・構成を検証する."""
+    tf_mod = _load_module_from_path('dobot_real_tf_launch', REAL_TF_LAUNCH_PATH)
+    tf_ld = tf_mod.generate_launch_description()
+
+    tf_args: dict[str, str] = {}
+    tf_nodes: list[Node] = []
+    for entity in tf_ld.entities:
+        if isinstance(entity, DeclareLaunchArgument) and entity.default_value:
+            tf_args[entity.name] = ''.join(
+                sub.text for sub in entity.default_value if hasattr(sub, 'text')
+            )
+        elif isinstance(entity, Node):
+            tf_nodes.append(entity)
+
+    assert tf_args['use_sim_time'] == 'false'
+    assert tf_args['use_mimic'] == 'true'
+    assert tf_args['use_realsense_driver'] == 'true'
+    assert tf_args['camera_name'] == 'camera'
+    assert tf_args['camera_depth_offset_y_m'] == '0.0175'
+    assert len(tf_nodes) == 1
+
+    real_mod = _load_module_from_path('dobot_real_launch', REAL_LAUNCH_PATH)
+    real_ld = real_mod.generate_launch_description()
+    real_args: dict[str, str] = {}
+    includes: list[IncludeLaunchDescription] = []
+    for entity in real_ld.entities:
+        if isinstance(entity, DeclareLaunchArgument) and entity.default_value:
+            real_args[entity.name] = ''.join(
+                sub.text for sub in entity.default_value if hasattr(sub, 'text')
+            )
+        elif isinstance(entity, IncludeLaunchDescription):
+            includes.append(entity)
+
+    assert real_args['camera_name'] == 'camera'
+    assert real_args['use_rviz'] == 'false'
+    assert len(includes) == 3
